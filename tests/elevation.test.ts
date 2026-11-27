@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { elevationOf, junctionTop, openingLevels, resolveWallHeight, wallTop } from '../src/core/elevation';
+import { elevationOf, junctionBaseElevation, junctionTop, openingLevels, resolveWallHeight, wallBaseElevation, wallTop } from '../src/core/elevation';
 import type { Opening, Room } from '../src/core/types';
 
 const room = (id: string, x: number, extra: Partial<Room> = {}): Room => ({
@@ -26,8 +26,11 @@ describe('elevation', () => {
   it('uses the larger top on a shared wall', () => {
     const rooms = [room('low', 0), room('high', 4, { elevation: 1 })];
     expect(wallTop(rooms, undefined, 'z', 4, 1.5, 2.4)).toBe(3.4);
+    expect(wallBaseElevation(rooms, 'z', 4, 1.5)).toBe(0);
+    expect(wallBaseElevation(rooms, 'z', 8, 1.5)).toBe(1);
     expect(wallTop(rooms, undefined, 'z', 0, 1.5, 2.4)).toBe(2.4);
     expect(junctionTop(rooms, undefined, [{ axis: 'z', fixed: 4, start: 0, end: 4 }], 4, 1.5, 2.4)).toBe(3.4);
+    expect(junctionBaseElevation(rooms, [{ axis: 'z', fixed: 8, start: 0, end: 3 }], 8, 1.5)).toBe(1);
   });
 
   it('puts an opening at the higher room level', () => {

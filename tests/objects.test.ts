@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  debugObjectStates, deriveObjectState, deriveRemaining, displayLook, formatRemaining, resolveDisplay, resolveObject, statusEntityOf,
+  debugObjectStates, deriveObjectDoorState, deriveObjectState, deriveRemaining, displayLook, formatRemaining, optionalObjectEntityIds, resolveDisplay, resolveObject, statusEntityOf,
 } from '../src/core/objects';
 import type { EntityState } from '../src/core/types';
 
@@ -105,6 +105,33 @@ describe('statusEntityOf', () => {
     expect(statusEntityOf({ id: 'o', status: { entity: 'sensor.own' } }, placements)).toBe('sensor.own');
     expect(statusEntityOf({ id: 'o' }, placements)).toBe('sensor.anchored');
     expect(statusEntityOf({ id: 'other' }, placements)).toBeUndefined();
+  });
+});
+
+describe('optionalObjectEntityIds', () => {
+  it('collects remaining-time sources and entity-backed totals', () => {
+    const objects = [
+      { id: 'dishwasher', type: 'dishwasher', position: [0, 0] as [number, number],
+        status: { remaining: { entity: 'sensor.finish_time', kind: 'timestamp' as const } } },
+      { id: 'washer', type: 'washing-machine', position: [0, 0] as [number, number],
+        status: { remaining: { entity: 'sensor.time_left', kind: 'duration' as const, total: 'sensor.total_time' } } },
+      { id: 'sofa', type: 'sofa', position: [0, 0] as [number, number] },
+    ];
+    expect(optionalObjectEntityIds(objects)).toEqual(new Set([
+      'sensor.finish_time',
+      'sensor.time_left',
+      'sensor.total_time',
+    ]));
+  });
+});
+
+describe('deriveObjectDoorState', () => {
+  it('distinguishes open, closed and unavailable door sensors', () => {
+    expect(deriveObjectDoorState(entity('binary_sensor.door', 'on'))).toBe('open');
+    expect(deriveObjectDoorState(entity('binary_sensor.door', 'closed', {}), ['opened'])).toBe('closed');
+    expect(deriveObjectDoorState(entity('binary_sensor.door', 'OPEN'), ['open'])).toBe('open');
+    expect(deriveObjectDoorState(entity('binary_sensor.door', 'unavailable'))).toBe('unavailable');
+    expect(deriveObjectDoorState(undefined)).toBe('unavailable');
   });
 });
 

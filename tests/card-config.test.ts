@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseCardConfig, resolveCelestialConfig, updatePlacementBinding } from '../src/card/card-config';
+import { parseCardConfig, resolveCelestialConfig, updateObjectActions, updateObjectBinding, updatePlacementBinding } from '../src/card/card-config';
 
 describe('Home Assistant card configuration', () => {
   it('reads object display defaults and rejects unknown modes', () => {
@@ -8,6 +8,54 @@ describe('Home Assistant card configuration', () => {
     expect(parseCardConfig({ ...base, objects: { display: 'transparent', furniture: 'hidden' } }).objects)
       .toEqual({ all: 'transparent', categories: { furniture: 'hidden' } });
     expect(() => parseCardConfig({ ...base, objects: { display: 'ghost' as never } })).toThrow(/objects.display/);
+  });
+
+  it('parses object entity assignments and updates them independently', () => {
+    const config = {
+      type: 'custom:three-floorplan-card' as const,
+      floorplan: '/home.json',
+      object_bindings: {
+        dishwasher: {
+          entity: 'sensor.dishwasher_state',
+          door_entity: 'binary_sensor.dishwasher_door',
+          remaining_entity: 'sensor.dishwasher_remaining',
+          program_entity: 'select.dishwasher_program',
+          actions: [{ label: 'Start', service: 'button.press', entity: 'button.dishwasher_start' }],
+        },
+      },
+    };
+    expect(parseCardConfig(config).objectBindings.dishwasher).toEqual(config.object_bindings.dishwasher);
+    expect(updateObjectBinding(config, 'dishwasher', 'door_entity', '').object_bindings)
+      .toEqual({
+        dishwasher: {
+          entity: 'sensor.dishwasher_state',
+          remaining_entity: 'sensor.dishwasher_remaining',
+          program_entity: 'select.dishwasher_program',
+          actions: [{ label: 'Start', service: 'button.press', entity: 'button.dishwasher_start' }],
+        },
+      });
+    expect(updateObjectActions(config, 'dishwasher', []).object_bindings?.dishwasher?.actions).toEqual([]);
+    expect(updateObjectBinding({
+      type: 'custom:three-floorplan-card',
+      floorplan: '/home.json',
+      object_bindings: { dishwasher: { door_entity: 'binary_sensor.dishwasher_door' } },
+    }, 'dishwasher', 'door_entity', '').object_bindings).toEqual({});
+    expect(() => parseCardConfig({
+      ...config,
+      object_bindings: { dishwasher: { door_entity: 'not-an-entity' } },
+    })).toThrow('object_bindings.dishwasher.door_entity must be a Home Assistant entity ID');
+    expect(() => parseCardConfig({
+      ...config,
+      object_bindings: { dishwasher: { program_entity: 'sensor.program' } },
+    })).toThrow('object_bindings.dishwasher.program_entity must be a select or input_select entity');
+    expect(() => parseCardConfig({
+      ...config,
+      object_bindings: {
+        dishwasher: {
+          actions: [{ label: 'Start', service: 'button.press invalid', entity: 'button.dishwasher_start' }],
+        },
+      },
+    })).toThrow('object_bindings.dishwasher.actions[0].service must use domain.service format');
   });
 
   it('normalises a light binding and uses safe light actions by default', () => {
@@ -67,6 +115,7 @@ describe('Home Assistant card configuration', () => {
 
     expect(config().renderer.style).toBe('standard');
     expect(config().renderer.lineThickness).toBe(3);
+    expect(config({ wall_display: 'none' }).initialWallMode).toBe('hide');
     expect(config({ style: 'comic' }).renderer.style).toBe('comic');
     expect(config({ style: 'futuristic' }).renderer.style).toBe('futuristic');
     expect(config({ style: 'comic', line_thickness: 4.5 }).renderer.lineThickness).toBe(4.5);
@@ -76,6 +125,74 @@ describe('Home Assistant card configuration', () => {
     expect(() => config({ line_thickness: 0.5 })).toThrow(
       'line_thickness must be a number greater than or equal to 1',
     );
+  });
+
+  it('parses floor, camera, wall, sensor and optional temperature display settings', () => {
+    const config = parseCardConfig({
+      type: 'custom:three-floorplan-card',
+      floorplan: '/local/home.json',
+      floors: ['ground', 'upper'],
+      floor_gap: 3.5,
+      default_view: 'room:kitchen',
+      appearance: {
+        wall_display: 'percentage',
+        wall_thickness: 0.22,
+        wall_height: 80,
+        wall_transparency: 35,
+      },
+      objects: { appliance: 'hidden' },
+      debug: true,
+      sensors: { display: 'icons' },
+      temperature_overlay: true,
+      bindings: {
+        hall_motion: { entity: 'binary_sensor.hall_motion', kind: 'motion-sensor' },
+      },
+    });
+
+    expect(config.floors).toEqual(['ground', 'upper']);
+    expect(config.floorGap).toBe(3.5);
+    expect(config.defaultView).toBe('room:kitchen');
+    expect(config.initialWallMode).toBe('fade');
+    expect(config.objects.categories?.appliance).toBe('hidden');
+    expect(config.debug).toBe(true);
+    expect(config.wallThickness).toBe(0.22);
+    expect(config.cutawayWallHeightPercent).toBe(80);
+    expect(config.cutawayWallTransparency).toBe(35);
+    expect(config.sensorDisplay).toBe('icons');
+    expect(config.temperatureOverlay).toBe(true);
+    expect(config.actions.get('hall_motion')?.tap).toBe('more-info');
+
+    const defaults = parseCardConfig({
+      type: 'custom:three-floorplan-card',
+      floorplan: '/local/home.json',
+    });
+    expect(defaults.floors).toBe('all');
+    expect(defaults.floorGap).toBe(2);
+    expect(defaults.defaultView).toBe('overview');
+    expect(defaults.initialWallMode).toBe('off');
+    expect(defaults.debug).toBe(false);
+    expect(defaults.cutawayWallHeightPercent).toBe(100);
+    expect(defaults.cutawayWallTransparency).toBe(70);
+    expect(defaults.sensorDisplay).toBe('coverage');
+    expect(defaults.temperatureOverlay).toBe(false);
+  });
+
+  it('rejects invalid floor, wall and sensor display settings', () => {
+    const config = (options: Record<string, unknown>) => parseCardConfig({
+      type: 'custom:three-floorplan-card',
+      floorplan: '/local/home.json',
+      ...options,
+    });
+    expect(() => config({ floors: [] })).toThrow('floors must be all or a non-empty list of floor IDs');
+    expect(() => config({ floor_gap: -1 })).toThrow('floor_gap must be a number greater than or equal to 0');
+    expect(() => config({ default_view: '' })).toThrow('default_view must be overview, room:<room ID>, or view:<camera view ID>');
+    expect(() => config({ appearance: { wall_transparency: 101 } }))
+      .toThrow('wall_transparency must be a percentage from 0 to 100');
+    expect(() => config({ appearance: { wall_height: 101 } }))
+      .toThrow('wall_height must be a percentage from 0 to 100');
+    expect(() => config({ appearance: { wall_display: 'partial' } }))
+      .toThrow('appearance.wall_display must be full, percentage, or none');
+    expect(() => config({ sensors: { display: 'cones' } })).toThrow('sensors.display must be coverage or icons');
   });
 
   it('parses discrete and numeric room status rules', () => {

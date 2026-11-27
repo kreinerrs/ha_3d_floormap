@@ -1,0 +1,2216 @@
+{
+  "schemaVersion": "3.0",
+  "id": "paget-home",
+  "name": "Paget Home",
+  "wallAlignments": [],
+  "relationships": [
+    {
+      "id": "kitchen-left-door--dining-right-door",
+      "connectorA": "kitchen-left-door",
+      "connectorB": "dining-right-door",
+      "importance": "required"
+    },
+    {
+      "id": "dining-left-open-passage--living-right-open-passage",
+      "connectorA": "dining-left-open-passage",
+      "connectorB": "living-right-open-passage",
+      "importance": "required"
+    },
+    {
+      "id": "dining-right-door-2--front-hall-left-door",
+      "connectorA": "dining-right-door-2",
+      "connectorB": "front-hall-left-door",
+      "importance": "required"
+    },
+    {
+      "id": "kitchen-top-door--shed-bottom-door",
+      "connectorA": "kitchen-top-door",
+      "connectorB": "shed-bottom-door",
+      "importance": "required"
+    },
+    {
+      "id": "hall-top-door--living-bottom-door",
+      "connectorA": "hall-top-door",
+      "connectorB": "living-bottom-door",
+      "importance": "required"
+    },
+    {
+      "id": "dining-bottom-door--bathroom-top-door",
+      "connectorA": "dining-bottom-door",
+      "connectorB": "bathroom-top-door",
+      "importance": "required"
+    },
+    {
+      "id": "bathroom-bottom-door--front-bedroom-top-door",
+      "connectorA": "bathroom-bottom-door",
+      "connectorB": "front-bedroom-top-door",
+      "importance": "required"
+    },
+    {
+      "id": "front-bedroom-left-door--bedroom-right-door",
+      "connectorA": "front-bedroom-left-door",
+      "connectorB": "bedroom-right-door",
+      "importance": "required"
+    },
+    {
+      "id": "hall-bottom-door--bedroom-top-door",
+      "connectorA": "hall-bottom-door",
+      "connectorB": "bedroom-top-door",
+      "importance": "required"
+    },
+    {
+      "id": "toilet-left-door--hall-right-door",
+      "connectorA": "toilet-left-door",
+      "connectorB": "hall-right-door",
+      "importance": "required"
+    },
+    {
+      "id": "hall-left-door--laundry-right-door",
+      "connectorA": "hall-left-door",
+      "connectorB": "laundry-right-door",
+      "importance": "required"
+    },
+    {
+      "id": "laundry-left-door--bath-right-door",
+      "connectorA": "laundry-left-door",
+      "connectorB": "bath-right-door",
+      "importance": "required"
+    },
+    {
+      "id": "bath-top-door--playroom-bottom-door",
+      "connectorA": "bath-top-door",
+      "connectorB": "playroom-bottom-door",
+      "importance": "required"
+    },
+    {
+      "id": "front-bedroom-left-door-2--bedroom-right-door-2",
+      "connectorA": "front-bedroom-left-door-2",
+      "connectorB": "bedroom-right-door-2",
+      "importance": "required"
+    }
+  ],
+  "rooms": [
+    {
+      "id": "kitchen",
+      "name": "kitchen",
+      "type": "other",
+      "sizeCategory": "medium",
+      "connectors": [
+        {
+          "id": "kitchen-left-door",
+          "roomId": "kitchen",
+          "side": "left",
+          "type": "open-passage",
+          "position": 0.5,
+          "offset": 1.7,
+          "width": 3.4
+        },
+        {
+          "id": "kitchen-bottom-window",
+          "roomId": "kitchen",
+          "side": "bottom",
+          "type": "window",
+          "position": 0.8286,
+          "offset": 2.9,
+          "width": 1.2,
+          "window": {
+            "type": "fixed",
+            "sillHeight": 0.8,
+            "headHeight": 2.1,
+            "frameDepth": 0.08
+          }
+        },
+        {
+          "id": "kitchen-right-window",
+          "roomId": "kitchen",
+          "side": "right",
+          "type": "window",
+          "position": 0.8676,
+          "offset": 2.95,
+          "doorType": "hinged",
+          "width": 0.9,
+          "window": {
+            "type": "fixed",
+            "sillHeight": 0.8,
+            "headHeight": 2.1,
+            "frameDepth": 0.08
+          }
+        },
+        {
+          "id": "kitchen-right-window-2",
+          "roomId": "kitchen",
+          "side": "right",
+          "type": "window",
+          "position": 0.4972,
+          "offset": 1.6904,
+          "width": 1.6,
+          "window": {
+            "type": "fixed",
+            "sillHeight": 0.8,
+            "headHeight": 2.1,
+            "frameDepth": 0.08
+          }
+        },
+        {
+          "id": "kitchen-right-window-3",
+          "roomId": "kitchen",
+          "side": "right",
+          "type": "window",
+          "position": 0.1384,
+          "offset": 0.4704,
+          "doorType": "hinged",
+          "width": 0.9,
+          "window": {
+            "type": "fixed",
+            "sillHeight": 0.8,
+            "headHeight": 2.1,
+            "frameDepth": 0.08
+          }
+        },
+        {
+          "id": "kitchen-top-door",
+          "roomId": "kitchen",
+          "side": "top",
+          "type": "door",
+          "position": 0.6962,
+          "offset": 2.4367,
+          "door": {
+            "hinge": "right",
+            "swing": "inward",
+            "openAngle": 85
+          },
+          "width": 0.9
+        }
+      ],
+      "layout": {
+        "x": 12.7,
+        "y": 4.3,
+        "width": 3.5,
+        "height": 3.4,
+        "positionLocked": true,
+        "sizeLocked": true,
+        "locked": true
+      },
+      "floor": "floor-1",
+      "elevation": 0.6
+    },
+    {
+      "id": "dining",
+      "name": "dining",
+      "type": "other",
+      "sizeCategory": "medium",
+      "connectors": [
+        {
+          "id": "dining-right-door",
+          "roomId": "dining",
+          "side": "right",
+          "type": "open-passage",
+          "position": 0.34,
+          "offset": 1.7,
+          "width": 3.4
+        },
+        {
+          "id": "dining-left-open-passage",
+          "roomId": "dining",
+          "side": "left",
+          "type": "open-passage",
+          "position": 0.37,
+          "offset": 1.85,
+          "width": 3.7
+        },
+        {
+          "id": "dining-right-door-2",
+          "roomId": "dining",
+          "side": "right",
+          "type": "open-passage",
+          "position": 0.84,
+          "offset": 4.2,
+          "door": {
+            "hinge": "left",
+            "swing": "inward",
+            "openAngle": 85
+          },
+          "width": 1.6
+        },
+        {
+          "id": "dining-bottom-door",
+          "roomId": "dining",
+          "side": "bottom",
+          "type": "door",
+          "position": 0.1923,
+          "offset": 0.7694,
+          "door": {
+            "hinge": "right",
+            "swing": "inward",
+            "openAngle": 80
+          },
+          "width": 0.9
+        },
+        {
+          "id": "dining-top-door",
+          "roomId": "dining",
+          "side": "top",
+          "type": "door",
+          "position": 0.2639,
+          "offset": 1.0556,
+          "doorType": "sliding",
+          "glazing": "glass",
+          "width": 2,
+          "door": {
+            "slide": "end"
+          }
+        },
+        {
+          "id": "dining-bottom-door-2",
+          "roomId": "dining",
+          "side": "bottom",
+          "type": "door",
+          "position": 0.6639,
+          "offset": 2.6554,
+          "doorType": "sliding",
+          "glazing": "glass",
+          "width": 2,
+          "door": {
+            "slide": "end"
+          }
+        }
+      ],
+      "layout": {
+        "x": 8.7,
+        "y": 4.3,
+        "width": 4,
+        "height": 5,
+        "positionLocked": true,
+        "sizeLocked": true,
+        "locked": true
+      },
+      "floor": "floor-1",
+      "elevation": 0.6
+    },
+    {
+      "id": "living",
+      "name": "living",
+      "type": "other",
+      "sizeCategory": "medium",
+      "connectors": [
+        {
+          "id": "living-right-open-passage",
+          "roomId": "living",
+          "side": "right",
+          "type": "open-passage",
+          "position": 0.37,
+          "offset": 1.85,
+          "width": 3.7
+        },
+        {
+          "id": "living-bottom-door",
+          "roomId": "living",
+          "side": "bottom",
+          "type": "door",
+          "position": 0.2372,
+          "offset": 1.2571,
+          "door": {
+            "hinge": "right",
+            "swing": "inward",
+            "openAngle": 85
+          },
+          "width": 0.9
+        },
+        {
+          "id": "living-top-door",
+          "roomId": "living",
+          "side": "top",
+          "type": "door",
+          "position": 0.802868,
+          "offset": 4.2552,
+          "doorType": "sliding",
+          "glazing": "glass",
+          "width": 2,
+          "door": {
+            "slide": "start"
+          }
+        },
+        {
+          "id": "living-left-door",
+          "roomId": "living",
+          "side": "left",
+          "type": "door",
+          "position": 0.7969,
+          "offset": 3.9846,
+          "door": {
+            "hinge": "left",
+            "swing": "outward",
+            "openAngle": 85
+          },
+          "width": 0.6
+        },
+        {
+          "id": "living-top-window",
+          "roomId": "living",
+          "side": "top",
+          "type": "window",
+          "position": 0.3396,
+          "offset": 1.8,
+          "width": 0.7,
+          "window": {
+            "type": "fixed",
+            "sillHeight": 0.8,
+            "headHeight": 2.1,
+            "frameDepth": 0.08
+          }
+        }
+      ],
+      "layout": {
+        "x": 3.4,
+        "y": 4.3,
+        "width": 5.3,
+        "height": 5,
+        "positionLocked": false,
+        "sizeLocked": true
+      },
+      "floor": "floor-1",
+      "outline": [
+        [
+          0.7,
+          0
+        ],
+        [
+          5.3,
+          0
+        ],
+        [
+          5.3,
+          5
+        ],
+        [
+          0.7,
+          5
+        ],
+        [
+          0.7,
+          4.4
+        ],
+        [
+          0,
+          4.4
+        ],
+        [
+          0,
+          3.6
+        ],
+        [
+          0.7,
+          3.6
+        ]
+      ],
+      "elevation": 0.6
+    },
+    {
+      "id": "playroom",
+      "name": "playroom",
+      "type": "other",
+      "sizeCategory": "medium",
+      "connectors": [
+        {
+          "id": "playroom-bottom-door",
+          "roomId": "playroom",
+          "side": "bottom",
+          "type": "door",
+          "position": 0.4918,
+          "offset": 2.0163,
+          "door": {
+            "hinge": "right",
+            "swing": "outward",
+            "openAngle": 85
+          },
+          "width": 0.9
+        },
+        {
+          "id": "playroom-left-window",
+          "roomId": "playroom",
+          "side": "left",
+          "type": "window",
+          "position": 0.7366,
+          "offset": 3.5356,
+          "width": 0.7,
+          "window": {
+            "type": "fixed",
+            "sillHeight": 0.8,
+            "headHeight": 2.1,
+            "frameDepth": 0.08
+          }
+        },
+        {
+          "id": "playroom-left-window-2",
+          "roomId": "playroom",
+          "side": "left",
+          "type": "window",
+          "position": 0.1363,
+          "offset": 0.6543,
+          "width": 0.7,
+          "window": {
+            "type": "fixed",
+            "sillHeight": 0.8,
+            "headHeight": 2.1,
+            "frameDepth": 0.08
+          }
+        },
+        {
+          "id": "playroom-right-window",
+          "roomId": "playroom",
+          "side": "right",
+          "type": "window",
+          "position": 0.1354,
+          "offset": 0.65,
+          "width": 1.2,
+          "window": {
+            "type": "fixed",
+            "sillHeight": 0.8,
+            "headHeight": 2.1,
+            "frameDepth": 0.08
+          }
+        },
+        {
+          "id": "playroom-top-door",
+          "roomId": "playroom",
+          "side": "top",
+          "type": "door",
+          "position": 0.6098,
+          "offset": 2.5,
+          "width": 0.9,
+          "door": {
+            "hinge": "left",
+            "swing": "inward",
+            "openAngle": 85
+          }
+        },
+        {
+          "id": "playroom-top-window",
+          "roomId": "playroom",
+          "side": "top",
+          "type": "window",
+          "position": 0.3407,
+          "offset": 1.3969,
+          "width": 1.2,
+          "window": {
+            "type": "fixed",
+            "sillHeight": 0.8,
+            "headHeight": 2.1,
+            "frameDepth": 0.08
+          }
+        }
+      ],
+      "layout": {
+        "x": 0,
+        "y": 4.3,
+        "width": 4.1,
+        "height": 4.8,
+        "positionLocked": false,
+        "sizeLocked": true
+      },
+      "floor": "floor-1",
+      "outline": [
+        [
+          0,
+          0
+        ],
+        [
+          4.1,
+          0
+        ],
+        [
+          4.1,
+          3.6
+        ],
+        [
+          3.4,
+          3.6
+        ],
+        [
+          3.4,
+          4.4
+        ],
+        [
+          2.95,
+          4.4
+        ],
+        [
+          2.95,
+          4.8
+        ],
+        [
+          2.55,
+          4.8
+        ],
+        [
+          2.55,
+          4.4
+        ],
+        [
+          0,
+          4.4
+        ]
+      ],
+      "elevation": 0.6
+    },
+    {
+      "id": "front-hall",
+      "name": "front hall",
+      "type": "other",
+      "sizeCategory": "medium",
+      "connectors": [
+        {
+          "id": "front-hall-left-door",
+          "roomId": "front-hall",
+          "side": "left",
+          "type": "open-passage",
+          "position": 0.5,
+          "offset": 0.8,
+          "door": {
+            "hinge": "right",
+            "swing": "outward",
+            "openAngle": 85
+          },
+          "width": 1.6
+        },
+        {
+          "id": "front-hall-right-door",
+          "roomId": "front-hall",
+          "side": "right",
+          "type": "door",
+          "position": 0.5,
+          "offset": 0.8,
+          "width": 0.9,
+          "door": {
+            "hinge": "left",
+            "swing": "inward",
+            "openAngle": 85
+          }
+        }
+      ],
+      "layout": {
+        "x": 12.7,
+        "y": 7.7,
+        "width": 2,
+        "height": 1.6,
+        "positionLocked": true,
+        "sizeLocked": true,
+        "locked": true
+      },
+      "floor": "floor-1",
+      "elevation": 0.6
+    },
+    {
+      "id": "shed",
+      "name": "shed",
+      "type": "other",
+      "sizeCategory": "medium",
+      "connectors": [
+        {
+          "id": "shed-bottom-door",
+          "roomId": "shed",
+          "side": "bottom",
+          "type": "door",
+          "position": 0.4698,
+          "offset": 2.5367,
+          "door": {
+            "hinge": "left",
+            "swing": "outward",
+            "openAngle": 85
+          },
+          "width": 0.9
+        },
+        {
+          "id": "shed-bottom-door-2",
+          "roomId": "shed",
+          "side": "bottom",
+          "type": "door",
+          "position": 0.814815,
+          "offset": 4.4,
+          "door": {
+            "hinge": "right",
+            "swing": "outward",
+            "openAngle": 85
+          },
+          "width": 0.9
+        },
+        {
+          "id": "shed-left-window",
+          "roomId": "shed",
+          "side": "left",
+          "type": "window",
+          "position": 0.372093,
+          "offset": 1.6,
+          "width": 1.2,
+          "window": {
+            "type": "fixed",
+            "sillHeight": 0.8,
+            "headHeight": 2.1,
+            "frameDepth": 0.08
+          }
+        }
+      ],
+      "layout": {
+        "x": 12.6,
+        "y": 0,
+        "width": 5.4,
+        "height": 4.3,
+        "positionLocked": false,
+        "sizeLocked": true
+      },
+      "floor": "floor-1",
+      "outline": [
+        [
+          0,
+          0
+        ],
+        [
+          5.4,
+          0
+        ],
+        [
+          5.4,
+          4.3
+        ],
+        [
+          2.05,
+          4.3
+        ],
+        [
+          2.05,
+          2.65
+        ],
+        [
+          0,
+          2.65
+        ]
+      ],
+      "elevation": 0.6
+    },
+    {
+      "id": "hall",
+      "name": "hall",
+      "type": "other",
+      "sizeCategory": "small",
+      "connectors": [
+        {
+          "id": "hall-top-door",
+          "roomId": "hall",
+          "side": "top",
+          "type": "door",
+          "position": 0.4844,
+          "offset": 0.5571,
+          "door": {
+            "hinge": "left",
+            "swing": "outward",
+            "openAngle": 85
+          },
+          "width": 0.9
+        },
+        {
+          "id": "hall-bottom-door",
+          "roomId": "hall",
+          "side": "bottom",
+          "type": "door",
+          "position": 0.4982,
+          "offset": 0.5729,
+          "door": {
+            "hinge": "right",
+            "swing": "inward",
+            "openAngle": 85
+          },
+          "width": 0.9
+        },
+        {
+          "id": "hall-right-door",
+          "roomId": "hall",
+          "side": "right",
+          "type": "door",
+          "position": 0.439,
+          "offset": 0.9,
+          "doorType": "sliding",
+          "width": 0.9,
+          "door": {
+            "slide": "start"
+          }
+        },
+        {
+          "id": "hall-left-door",
+          "roomId": "hall",
+          "side": "left",
+          "type": "door",
+          "position": 0.4878,
+          "offset": 1,
+          "door": {
+            "slide": "start"
+          },
+          "width": 0.9,
+          "doorType": "sliding"
+        }
+      ],
+      "layout": {
+        "x": 4.1,
+        "y": 9.3,
+        "width": 1.15,
+        "height": 2.05
+      },
+      "floor": "floor-1",
+      "elevation": 0.6
+    },
+    {
+      "id": "bathroom",
+      "name": "bathroom",
+      "type": "other",
+      "sizeCategory": "medium",
+      "connectors": [
+        {
+          "id": "bathroom-top-door",
+          "roomId": "bathroom",
+          "side": "top",
+          "type": "door",
+          "position": 0.8277,
+          "offset": 3.2694,
+          "door": {
+            "hinge": "left",
+            "swing": "outward",
+            "openAngle": 80
+          },
+          "width": 0.9
+        },
+        {
+          "id": "bathroom-bottom-door",
+          "roomId": "bathroom",
+          "side": "bottom",
+          "type": "door",
+          "position": 0.1615,
+          "offset": 0.6381,
+          "doorType": "pocket",
+          "width": 0.9,
+          "door": {
+            "slide": "start"
+          }
+        },
+        {
+          "id": "bathroom-right-window",
+          "roomId": "bathroom",
+          "side": "right",
+          "type": "window",
+          "position": 0.2951,
+          "offset": 0.9,
+          "width": 1,
+          "window": {
+            "type": "fixed",
+            "sillHeight": 0.8,
+            "headHeight": 2.1,
+            "frameDepth": 0.08
+          }
+        },
+        {
+          "id": "bathroom-right-window-2",
+          "roomId": "bathroom",
+          "side": "right",
+          "type": "window",
+          "position": 0.6092,
+          "offset": 1.8581,
+          "width": 1,
+          "window": {
+            "type": "fixed",
+            "sillHeight": 0.8,
+            "headHeight": 2.1,
+            "frameDepth": 0.08
+          }
+        }
+      ],
+      "layout": {
+        "x": 6.2,
+        "y": 9.3,
+        "width": 3.95,
+        "height": 3.05
+      },
+      "floor": "floor-1",
+      "elevation": 0.6
+    },
+    {
+      "id": "toilet",
+      "name": "toilet",
+      "type": "other",
+      "sizeCategory": "small",
+      "connectors": [
+        {
+          "id": "toilet-left-door",
+          "roomId": "toilet",
+          "side": "left",
+          "type": "door",
+          "position": 0.439,
+          "offset": 0.9,
+          "doorType": "sliding",
+          "width": 0.9,
+          "door": {
+            "slide": "start"
+          }
+        }
+      ],
+      "layout": {
+        "x": 5.25,
+        "y": 9.3,
+        "width": 0.95,
+        "height": 2.05,
+        "positionLocked": false,
+        "sizeLocked": false
+      },
+      "floor": "floor-1",
+      "elevation": 0.6
+    },
+    {
+      "id": "front-bedroom",
+      "name": "front bedroom",
+      "type": "other",
+      "sizeCategory": "medium",
+      "connectors": [
+        {
+          "id": "front-bedroom-top-door",
+          "roomId": "front-bedroom",
+          "side": "top",
+          "type": "door",
+          "position": 0.2721,
+          "offset": 1.2381,
+          "doorType": "pocket",
+          "width": 0.9,
+          "door": {
+            "slide": "start"
+          }
+        },
+        {
+          "id": "front-bedroom-left-door",
+          "roomId": "front-bedroom",
+          "side": "left",
+          "type": "door",
+          "position": 0.3267,
+          "offset": 1.3067,
+          "door": {
+            "hinge": "left",
+            "swing": "inward",
+            "openAngle": 85
+          },
+          "width": 0.8,
+          "glazing": "glass"
+        },
+        {
+          "id": "front-bedroom-right-window",
+          "roomId": "front-bedroom",
+          "side": "right",
+          "type": "window",
+          "position": 0.2459,
+          "offset": 0.9836,
+          "width": 1.2,
+          "window": {
+            "type": "fixed",
+            "sillHeight": 0.8,
+            "headHeight": 2.1,
+            "frameDepth": 0.08
+          }
+        },
+        {
+          "id": "front-bedroom-right-window-2",
+          "roomId": "front-bedroom",
+          "side": "right",
+          "type": "window",
+          "position": 0.544,
+          "offset": 2.1759,
+          "doorType": "hinged",
+          "width": 1.2,
+          "window": {
+            "type": "tilt-turn",
+            "sillHeight": 0.8,
+            "headHeight": 2.1,
+            "frameDepth": 0.08,
+            "hinge": "right",
+            "swing": "inward"
+          }
+        },
+        {
+          "id": "front-bedroom-left-door-2",
+          "roomId": "front-bedroom",
+          "side": "left",
+          "type": "door",
+          "position": 0.127,
+          "offset": 0.5079,
+          "width": 0.8,
+          "door": {
+            "hinge": "right",
+            "swing": "inward",
+            "openAngle": 85
+          },
+          "glazing": "glass"
+        }
+      ],
+      "layout": {
+        "x": 5.6,
+        "y": 12.35,
+        "width": 4.55,
+        "height": 4,
+        "sizeLocked": true
+      },
+      "floor": "floor-1",
+      "outline": [
+        [
+          0,
+          0
+        ],
+        [
+          4.55,
+          0
+        ],
+        [
+          4.55,
+          4
+        ],
+        [
+          0.6,
+          4
+        ],
+        [
+          0.6,
+          1.9
+        ],
+        [
+          0,
+          1.9
+        ]
+      ],
+      "elevation": 0.6
+    },
+    {
+      "id": "bedroom",
+      "name": "bedroom",
+      "type": "other",
+      "sizeCategory": "large",
+      "connectors": [
+        {
+          "id": "bedroom-right-door",
+          "roomId": "bedroom",
+          "side": "right",
+          "type": "door",
+          "position": 0.4613,
+          "offset": 2.3067,
+          "door": {
+            "hinge": "right",
+            "swing": "outward",
+            "openAngle": 85
+          },
+          "width": 0.8,
+          "glazing": "glass"
+        },
+        {
+          "id": "bedroom-top-door",
+          "roomId": "bedroom",
+          "side": "top",
+          "type": "door",
+          "position": 0.6229,
+          "offset": 2.5229,
+          "door": {
+            "hinge": "left",
+            "swing": "outward",
+            "openAngle": 85
+          },
+          "width": 0.9
+        },
+        {
+          "id": "bedroom-left-door",
+          "roomId": "bedroom",
+          "side": "left",
+          "type": "door",
+          "position": 0.2,
+          "offset": 1,
+          "doorType": "hinged",
+          "door": {
+            "hinge": "right",
+            "swing": "inward",
+            "openAngle": 85
+          },
+          "glazing": "glass",
+          "width": 0.9
+        },
+        {
+          "id": "bedroom-left-window",
+          "roomId": "bedroom",
+          "side": "left",
+          "type": "window",
+          "position": 0.4178,
+          "offset": 2.0892,
+          "window": {
+            "type": "fixed",
+            "sillHeight": 0,
+            "headHeight": 2.1,
+            "frameDepth": 0.08
+          },
+          "width": 1.2
+        },
+        {
+          "id": "bedroom-left-window-2",
+          "roomId": "bedroom",
+          "side": "left",
+          "type": "window",
+          "position": 0.8761,
+          "offset": 4.3803,
+          "width": 0.3,
+          "window": {
+            "type": "fixed",
+            "sillHeight": 0.8,
+            "headHeight": 2.1,
+            "frameDepth": 0.08
+          }
+        },
+        {
+          "id": "bedroom-right-door-2",
+          "side": "right",
+          "type": "door",
+          "position": 0.3016,
+          "offset": 1.5079,
+          "wallAt": 3.45,
+          "width": 0.8,
+          "door": {
+            "hinge": "left",
+            "swing": "outward",
+            "openAngle": 85
+          },
+          "roomId": "bedroom",
+          "glazing": "glass"
+        }
+      ],
+      "layout": {
+        "x": 2.15,
+        "y": 11.35,
+        "width": 4.05,
+        "height": 5,
+        "sizeLocked": true
+      },
+      "floor": "floor-1",
+      "outline": [
+        [
+          0,
+          0
+        ],
+        [
+          4.05,
+          0
+        ],
+        [
+          4.05,
+          1
+        ],
+        [
+          3.45,
+          1
+        ],
+        [
+          3.45,
+          2.9
+        ],
+        [
+          4.05,
+          2.9
+        ],
+        [
+          4.05,
+          5
+        ],
+        [
+          0,
+          5
+        ]
+      ],
+      "elevation": 0.6
+    },
+    {
+      "id": "laundry",
+      "name": "laundry",
+      "type": "other",
+      "sizeCategory": "small",
+      "connectors": [
+        {
+          "id": "laundry-right-door",
+          "roomId": "laundry",
+          "side": "right",
+          "type": "door",
+          "position": 0.6038,
+          "offset": 1.6,
+          "door": {
+            "slide": "start"
+          },
+          "width": 0.9,
+          "doorType": "sliding"
+        },
+        {
+          "id": "laundry-left-door",
+          "roomId": "laundry",
+          "side": "left",
+          "type": "door",
+          "position": 0.4771,
+          "offset": 1.2643,
+          "door": {
+            "slide": "start"
+          },
+          "width": 0.9,
+          "doorType": "sliding"
+        }
+      ],
+      "layout": {
+        "x": 2.55,
+        "y": 8.7,
+        "width": 1.55,
+        "height": 2.65,
+        "sizeLocked": true,
+        "positionLocked": false
+      },
+      "floor": "floor-1",
+      "elevation": 0.6,
+      "outline": [
+        [
+          0.4,
+          0
+        ],
+        [
+          1.55,
+          0
+        ],
+        [
+          1.55,
+          2.65
+        ],
+        [
+          0,
+          2.65
+        ],
+        [
+          0,
+          0.4
+        ],
+        [
+          0.4,
+          0.4
+        ]
+      ]
+    },
+    {
+      "id": "bath",
+      "name": "bath",
+      "type": "other",
+      "sizeCategory": "small",
+      "connectors": [
+        {
+          "id": "bath-right-door",
+          "roomId": "bath",
+          "side": "right",
+          "type": "door",
+          "position": 0.4771,
+          "offset": 1.2643,
+          "door": {
+            "slide": "start"
+          },
+          "width": 0.9,
+          "doorType": "sliding"
+        },
+        {
+          "id": "bath-top-door",
+          "roomId": "bath",
+          "side": "top",
+          "type": "door",
+          "position": 0.7907,
+          "offset": 2.0163,
+          "door": {
+            "hinge": "left",
+            "swing": "inward",
+            "openAngle": 85
+          },
+          "width": 0.9
+        },
+        {
+          "id": "bath-bottom-door",
+          "roomId": "bath",
+          "side": "bottom",
+          "type": "door",
+          "position": 0.6652,
+          "offset": 1.6962,
+          "door": {
+            "hinge": "left",
+            "swing": "outward",
+            "openAngle": 85
+          },
+          "width": 0.9
+        },
+        {
+          "id": "bath-left-window",
+          "roomId": "bath",
+          "side": "left",
+          "type": "window",
+          "position": 0.7736,
+          "offset": 2.05,
+          "width": 1.2,
+          "window": {
+            "type": "fixed",
+            "sillHeight": 0.8,
+            "headHeight": 2.1,
+            "frameDepth": 0.08
+          }
+        },
+        {
+          "id": "bath-bottom-window",
+          "roomId": "bath",
+          "side": "bottom",
+          "type": "window",
+          "position": 0.1961,
+          "offset": 0.5,
+          "width": 1,
+          "window": {
+            "type": "fixed",
+            "sillHeight": 0.8,
+            "headHeight": 2.1,
+            "frameDepth": 0.08
+          }
+        }
+      ],
+      "layout": {
+        "x": 0,
+        "y": 8.7,
+        "width": 2.55,
+        "height": 2.65,
+        "sizeLocked": true,
+        "positionLocked": false
+      },
+      "floor": "floor-1",
+      "elevation": 0.6
+    },
+    {
+      "id": "room-1-floor-2",
+      "name": "Room 1",
+      "sizeCategory": "medium",
+      "connectors": [],
+      "floor": "floor-2",
+      "layout": {
+        "x": 12.7,
+        "y": 4.3,
+        "width": 3.5,
+        "height": 5
+      }
+    }
+  ],
+  "entityPlacements": [
+    {
+      "id": "deck-light",
+      "type": "light",
+      "areaId": "deck",
+      "position": [
+        12.3578,
+        0.7
+      ],
+      "height": 2.2
+    },
+    {
+      "id": "deck-light-2",
+      "type": "light",
+      "areaId": "deck",
+      "position": [
+        10.7135,
+        0.7
+      ],
+      "height": 2.2
+    },
+    {
+      "id": "deck-light-3",
+      "type": "light",
+      "areaId": "deck",
+      "position": [
+        9.069,
+        0.7
+      ],
+      "height": 2.2
+    },
+    {
+      "id": "kitchen-light",
+      "type": "light",
+      "roomId": "kitchen",
+      "position": [
+        0.3351,
+        0.3778
+      ],
+      "height": 2.2
+    },
+    {
+      "id": "kitchen-light-2",
+      "type": "light",
+      "roomId": "kitchen",
+      "position": [
+        0.6,
+        0.2
+      ],
+      "height": 2.2
+    },
+    {
+      "id": "kitchen-water-leak",
+      "type": "water-leak",
+      "roomId": "kitchen",
+      "position": [
+        3.1,
+        1.6
+      ],
+      "height": 0.1,
+      "haEntityId": "binary_sensor.sensor_leak_1_kitchen_water_leak"
+    },
+    {
+      "id": "living-motion-sensor",
+      "type": "motion-sensor",
+      "roomId": "living",
+      "position": [
+        5.2,
+        4.4
+      ],
+      "height": 2.1,
+      "facingDegrees": 310,
+      "fieldOfViewDegrees": 100,
+      "range": 3.9,
+      "haEntityId": "sensor.sensor_motion_ikea_livingroom_illuminance"
+    },
+    {
+      "id": "kitchen-light-3",
+      "type": "light",
+      "roomId": "kitchen",
+      "position": [
+        1.1,
+        1.6
+      ],
+      "height": 2.2
+    },
+    {
+      "id": "front-hall-light",
+      "type": "light",
+      "roomId": "front-hall",
+      "position": [
+        1.1,
+        0.7
+      ],
+      "height": 2.2
+    },
+    {
+      "id": "living-light",
+      "type": "light",
+      "roomId": "living",
+      "position": [
+        2.5,
+        2.2
+      ],
+      "height": 2.2
+    },
+    {
+      "id": "playroom-light",
+      "type": "light",
+      "roomId": "playroom",
+      "position": [
+        1.8,
+        2.3256
+      ],
+      "height": 2.2
+    },
+    {
+      "id": "playroom-light-2",
+      "type": "light",
+      "roomId": "playroom",
+      "position": [
+        4,
+        2.3256
+      ],
+      "height": 2.2
+    },
+    {
+      "id": "playroom-light-3",
+      "type": "light",
+      "roomId": "playroom",
+      "position": [
+        3.8,
+        0.3488
+      ],
+      "height": 2.2
+    },
+    {
+      "id": "playroom-environment-sensor",
+      "type": "environment-sensor",
+      "roomId": "playroom",
+      "position": [
+        2.9,
+        4.1
+      ],
+      "height": 1.5,
+      "measures": [
+        "temperature",
+        "humidity"
+      ]
+    },
+    {
+      "id": "front-hall-right-door-door-contact-2",
+      "type": "door-contact",
+      "connectorId": "front-hall-right-door",
+      "name": "Front Door",
+      "haEntityId": "binary_sensor.sensor_door_front_ikea_1_contact"
+    },
+    {
+      "id": "dining-bottom-door-2-door-contact",
+      "type": "door-contact",
+      "connectorId": "dining-bottom-door-2",
+      "name": "sensor.door.ikea.2 Door",
+      "haEntityId": "binary_sensor.sensor_door_ikea_2_contact"
+    },
+    {
+      "id": "bedroom-light",
+      "type": "light",
+      "roomId": "bedroom",
+      "position": [
+        1.4,
+        0.2
+      ],
+      "height": 1.6,
+      "name": "bedroom-wall-light"
+    }
+  ],
+  "buildingDefaults": {
+    "wallThickness": 0.16,
+    "wallHeight": 2.4,
+    "floorThickness": 0.12
+  },
+  "entitySettings": {
+    "coordinates": "room",
+    "gridStep": 0.1,
+    "resize": "proportional",
+    "checks": {
+      "motion": true,
+      "doorContact": true
+    }
+  },
+  "areas": [
+    {
+      "id": "driveway",
+      "name": "Driveway",
+      "kind": "driveway",
+      "shape": "rect",
+      "layout": {
+        "x": 16.2,
+        "y": 4.3,
+        "width": 2.65,
+        "height": 5
+      },
+      "roofed": true
+    },
+    {
+      "id": "deck",
+      "name": "Deck",
+      "kind": "deck",
+      "shape": "rect",
+      "layout": {
+        "x": 0,
+        "y": 3,
+        "width": 14.65,
+        "height": 1.3
+      },
+      "roofed": true,
+      "elevation": 0.6
+    },
+    {
+      "id": "deck-2",
+      "name": "Deck 2",
+      "kind": "deck",
+      "shape": "rect",
+      "layout": {
+        "x": 14.7,
+        "y": 7.7,
+        "width": 1.5,
+        "height": 1.6
+      },
+      "roofed": true,
+      "elevation": 0.6
+    },
+    {
+      "id": "deck-3",
+      "name": "Deck 3",
+      "kind": "deck",
+      "shape": "rect",
+      "layout": {
+        "x": 10.15,
+        "y": 9.3,
+        "width": 6.05,
+        "height": 0.9
+      },
+      "roofed": false,
+      "elevation": 0.6
+    },
+    {
+      "id": "deck-4",
+      "name": "Deck 4",
+      "kind": "deck",
+      "shape": "rect",
+      "layout": {
+        "x": 10.15,
+        "y": 10.2,
+        "width": 1.35,
+        "height": 6.15
+      },
+      "roofed": true,
+      "elevation": 0.6
+    },
+    {
+      "id": "deck-5",
+      "name": "Deck 5",
+      "kind": "deck",
+      "shape": "rect",
+      "layout": {
+        "x": 11.5,
+        "y": 14.95,
+        "width": 1,
+        "height": 1.4
+      },
+      "roofed": false,
+      "elevation": 0.6
+    },
+    {
+      "id": "pond",
+      "name": "Pond",
+      "kind": "pond",
+      "shape": "ellipse",
+      "layout": {
+        "x": 11.7,
+        "y": 10.5,
+        "width": 2.2,
+        "height": 1.4
+      },
+      "roofed": false
+    },
+    {
+      "id": "pond-2",
+      "name": "Pond 2",
+      "kind": "pond",
+      "shape": "ellipse",
+      "layout": {
+        "x": 14.1,
+        "y": 10.5,
+        "width": 0.8,
+        "height": 1.4
+      },
+      "roofed": false
+    },
+    {
+      "id": "driveway-2",
+      "name": "Driveway 2",
+      "kind": "driveway",
+      "shape": "rect",
+      "layout": {
+        "x": 16.2,
+        "y": 9.3,
+        "width": 11.25,
+        "height": 6
+      },
+      "roofed": false,
+      "outline": [
+        [
+          0,
+          0
+        ],
+        [
+          2.65,
+          0
+        ],
+        [
+          2.65,
+          1.8
+        ],
+        [
+          11.25,
+          1.8
+        ],
+        [
+          11.25,
+          6
+        ],
+        [
+          0,
+          6
+        ]
+      ]
+    },
+    {
+      "id": "driveway-4",
+      "name": "Driveway 4",
+      "kind": "driveway",
+      "shape": "rect",
+      "layout": {
+        "x": 7.1,
+        "y": 1,
+        "width": 4.6,
+        "height": 2
+      },
+      "roofed": false,
+      "elevation": 0.4
+    },
+    {
+      "id": "garden-3",
+      "name": "Garden 3",
+      "kind": "garden",
+      "shape": "rect",
+      "layout": {
+        "x": -1.5,
+        "y": 0.4,
+        "width": 14.55,
+        "height": 10.7
+      },
+      "roofed": false,
+      "outline": [
+        [
+          0,
+          0
+        ],
+        [
+          14.55,
+          0
+        ],
+        [
+          14.55,
+          2.6
+        ],
+        [
+          13.2,
+          2.6
+        ],
+        [
+          13.2,
+          0.6
+        ],
+        [
+          8.6,
+          0.6
+        ],
+        [
+          8.6,
+          2.6
+        ],
+        [
+          1.5,
+          2.6
+        ],
+        [
+          1.5,
+          10.7
+        ],
+        [
+          0,
+          10.7
+        ]
+      ],
+      "elevation": 0.4
+    },
+    {
+      "id": "tree",
+      "name": "Tree",
+      "kind": "tree",
+      "shape": "ellipse",
+      "layout": {
+        "x": 8.4,
+        "y": -0.8,
+        "width": 3,
+        "height": 3
+      },
+      "roofed": false
+    },
+    {
+      "id": "tree-2",
+      "name": "Tree 2",
+      "kind": "tree",
+      "shape": "ellipse",
+      "layout": {
+        "x": -2.6,
+        "y": 10.15,
+        "width": 6.55,
+        "height": 6.8
+      },
+      "roofed": false
+    },
+    {
+      "id": "tree-3",
+      "name": "Tree 3",
+      "kind": "tree",
+      "shape": "ellipse",
+      "layout": {
+        "x": 9.75,
+        "y": -0.8,
+        "width": 3,
+        "height": 3
+      },
+      "roofed": false
+    },
+    {
+      "id": "tree-4",
+      "name": "Tree 4",
+      "kind": "tree",
+      "shape": "ellipse",
+      "layout": {
+        "x": 6.1,
+        "y": -0.8,
+        "width": 3,
+        "height": 3
+      },
+      "roofed": false
+    },
+    {
+      "id": "tree-5",
+      "name": "Tree 5",
+      "kind": "tree",
+      "shape": "ellipse",
+      "layout": {
+        "x": 3.5,
+        "y": -0.85,
+        "width": 3,
+        "height": 3
+      },
+      "roofed": false
+    },
+    {
+      "id": "tree-6",
+      "name": "Tree 6",
+      "kind": "tree",
+      "shape": "ellipse",
+      "layout": {
+        "x": -0.45,
+        "y": -0.85,
+        "width": 3,
+        "height": 3
+      },
+      "roofed": false
+    },
+    {
+      "id": "tree-7",
+      "name": "Tree 7",
+      "kind": "tree",
+      "shape": "ellipse",
+      "layout": {
+        "x": -1.75,
+        "y": 2.5,
+        "width": 3,
+        "height": 3
+      },
+      "roofed": false
+    },
+    {
+      "id": "tree-8",
+      "name": "Tree 8",
+      "kind": "tree",
+      "shape": "ellipse",
+      "layout": {
+        "x": -1.8,
+        "y": 6.2,
+        "width": 3,
+        "height": 3
+      },
+      "roofed": false
+    },
+    {
+      "id": "tree-9",
+      "name": "Tree 9",
+      "kind": "tree",
+      "shape": "ellipse",
+      "layout": {
+        "x": 14,
+        "y": 9.7,
+        "width": 3,
+        "height": 3
+      },
+      "roofed": false
+    },
+    {
+      "id": "tree-10",
+      "name": "Tree 10",
+      "kind": "tree",
+      "shape": "ellipse",
+      "layout": {
+        "x": 12.3,
+        "y": 9.15,
+        "width": 3,
+        "height": 3
+      },
+      "roofed": false
+    },
+    {
+      "id": "tree-11",
+      "name": "Tree 11",
+      "kind": "tree",
+      "shape": "ellipse",
+      "layout": {
+        "x": 22.1,
+        "y": 11.1,
+        "width": 7.05,
+        "height": 7.6
+      },
+      "roofed": false
+    },
+    {
+      "id": "tree-12",
+      "name": "Tree 12",
+      "kind": "tree",
+      "shape": "ellipse",
+      "layout": {
+        "x": 10.9,
+        "y": 10,
+        "width": 2.3,
+        "height": 2
+      },
+      "roofed": false
+    }
+  ],
+  "floors": [
+    {
+      "id": "floor-1",
+      "name": "Floor 1",
+      "height": 2.4,
+      "elevation": 0
+    },
+    {
+      "id": "floor-2",
+      "name": "Floor 2",
+      "height": 2.4,
+      "elevation": 2.52
+    }
+  ],
+  "stairs": [
+    {
+      "id": "stairs-1",
+      "name": "Stairs 1",
+      "lower": "floor-1",
+      "upper": "floor-2",
+      "x": 12.7,
+      "y": 6.8,
+      "length": 2.1,
+      "width": 0.85,
+      "direction": "right",
+      "fromRoom": "kitchen",
+      "toRoom": "room-1-floor-2"
+    }
+  ],
+  "northDegrees": 325,
+  "objects": [
+    {
+      "id": "dining-refrigerator",
+      "type": "refrigerator",
+      "position": [
+        1.8,
+        3.075
+      ],
+      "facingDegrees": 0,
+      "name": "Refrigerator",
+      "category": "appliance",
+      "width": 0.6,
+      "depth": 0.65,
+      "height": 1.85,
+      "elevation": 0,
+      "roomId": "kitchen"
+    },
+    {
+      "id": "dining-dishwasher",
+      "type": "dishwasher",
+      "position": [
+        3.2,
+        1.2
+      ],
+      "facingDegrees": 270,
+      "name": "Dishwasher",
+      "category": "appliance",
+      "width": 0.6,
+      "depth": 0.6,
+      "height": 0.85,
+      "elevation": 0,
+      "roomId": "kitchen"
+    },
+    {
+      "id": "living-sofa",
+      "type": "sofa",
+      "position": [
+        4.3,
+        3.1
+      ],
+      "facingDegrees": 90,
+      "name": "Sofa",
+      "category": "furniture",
+      "width": 2,
+      "depth": 0.9,
+      "height": 0.85,
+      "elevation": 0,
+      "roomId": "living"
+    },
+    {
+      "id": "playroom-bed-double",
+      "type": "bed-double",
+      "position": [
+        1,
+        2.1
+      ],
+      "facingDegrees": 270,
+      "name": "Double bed",
+      "category": "furniture",
+      "width": 1.6,
+      "depth": 2,
+      "height": 0.5,
+      "elevation": 0,
+      "roomId": "playroom"
+    },
+    {
+      "id": "dining-table",
+      "type": "table",
+      "position": [
+        1.8,
+        2.8
+      ],
+      "facingDegrees": 90,
+      "roomId": "dining",
+      "name": "Table",
+      "category": "furniture",
+      "width": 1.6,
+      "depth": 0.9,
+      "height": 0.75,
+      "elevation": 0
+    },
+    {
+      "id": "dining-chair",
+      "type": "chair",
+      "position": [
+        1.8,
+        1.6
+      ],
+      "facingDegrees": 0,
+      "roomId": "dining",
+      "name": "Chair",
+      "category": "furniture",
+      "width": 0.45,
+      "depth": 0.45,
+      "height": 0.9,
+      "elevation": 0
+    },
+    {
+      "id": "dining-chair-2",
+      "type": "chair",
+      "position": [
+        0.8,
+        3.2
+      ],
+      "facingDegrees": 270,
+      "name": "Chair",
+      "category": "furniture",
+      "width": 0.45,
+      "depth": 0.45,
+      "height": 0.9,
+      "elevation": 0,
+      "roomId": "dining"
+    },
+    {
+      "id": "dining-chair-3",
+      "type": "chair",
+      "position": [
+        2.2,
+        4.1
+      ],
+      "facingDegrees": 180,
+      "name": "Chair",
+      "category": "furniture",
+      "width": 0.45,
+      "depth": 0.45,
+      "height": 0.9,
+      "elevation": 0,
+      "roomId": "dining"
+    },
+    {
+      "id": "dining-chair-4",
+      "type": "chair",
+      "position": [
+        2.7,
+        3.2
+      ],
+      "facingDegrees": 90,
+      "name": "Chair",
+      "category": "furniture",
+      "width": 0.45,
+      "depth": 0.45,
+      "height": 0.9,
+      "elevation": 0,
+      "roomId": "dining"
+    },
+    {
+      "id": "dining-chair-5",
+      "type": "chair",
+      "position": [
+        2.7,
+        2.3
+      ],
+      "facingDegrees": 90,
+      "name": "Chair",
+      "category": "furniture",
+      "width": 0.45,
+      "depth": 0.45,
+      "height": 0.9,
+      "elevation": 0,
+      "roomId": "dining"
+    },
+    {
+      "id": "dining-chair-6",
+      "type": "chair",
+      "position": [
+        0.8,
+        2.3
+      ],
+      "facingDegrees": 270,
+      "name": "Chair",
+      "category": "furniture",
+      "width": 0.45,
+      "depth": 0.45,
+      "height": 0.9,
+      "elevation": 0,
+      "roomId": "dining"
+    },
+    {
+      "id": "living-tv",
+      "type": "tv",
+      "position": [
+        0.75,
+        1.9
+      ],
+      "facingDegrees": 90,
+      "depth": 0.1,
+      "roomId": "living",
+      "width": 1.5,
+      "name": "TV",
+      "category": "appliance",
+      "height": 0.7,
+      "elevation": 0.9
+    },
+    {
+      "id": "living-shelf",
+      "type": "shelf",
+      "position": [
+        3.6,
+        4.75
+      ],
+      "facingDegrees": 0,
+      "width": 3.4,
+      "roomId": "living",
+      "depth": 0.5,
+      "name": "Shelf",
+      "category": "furniture",
+      "height": 1.8,
+      "elevation": 0
+    },
+    {
+      "id": "playroom-wardrobe",
+      "type": "wardrobe",
+      "position": [
+        3.8,
+        2.075
+      ],
+      "facingDegrees": 270,
+      "width": 2.95,
+      "name": "Wardrobe",
+      "category": "furniture",
+      "depth": 0.6,
+      "height": 2,
+      "elevation": 0,
+      "roomId": "playroom"
+    },
+    {
+      "id": "kitchen-microwave",
+      "type": "microwave",
+      "position": [
+        1.2,
+        3.225
+      ],
+      "facingDegrees": 0,
+      "depth": 0.35,
+      "roomId": "kitchen",
+      "name": "Microwave",
+      "category": "appliance",
+      "width": 0.45,
+      "height": 0.28,
+      "elevation": 0.9
+    },
+    {
+      "id": "kitchen-stove",
+      "type": "stove",
+      "position": [
+        2.8,
+        3.175
+      ],
+      "facingDegrees": 0,
+      "depth": 0.45,
+      "width": 0.65,
+      "roomId": "kitchen",
+      "name": "Stove",
+      "category": "appliance",
+      "height": 0.9,
+      "elevation": 0
+    },
+    {
+      "id": "bedroom-fan",
+      "type": "fan",
+      "roomId": "bedroom",
+      "position": [
+        1.95,
+        2.25
+      ],
+      "facingDegrees": 0,
+      "name": "Fan",
+      "category": "appliance",
+      "width": 1.2,
+      "depth": 1.2,
+      "height": 0.3,
+      "elevation": 2.1
+    },
+    {
+      "id": "living-fan",
+      "type": "fan",
+      "roomId": "living",
+      "position": [
+        2.8,
+        2.2
+      ],
+      "facingDegrees": 0,
+      "name": "Fan",
+      "category": "appliance",
+      "width": 1.2,
+      "depth": 1.2,
+      "height": 0.3,
+      "elevation": 2.1
+    },
+    {
+      "id": "dining-fan",
+      "type": "fan",
+      "position": [
+        1.9,
+        2.3
+      ],
+      "facingDegrees": 0,
+      "roomId": "dining",
+      "name": "Fan",
+      "category": "appliance",
+      "width": 1.2,
+      "depth": 1.2,
+      "height": 0.3,
+      "elevation": 2.1
+    },
+    {
+      "id": "playroom-fan",
+      "type": "fan",
+      "position": [
+        2.1,
+        2.2
+      ],
+      "facingDegrees": 0,
+      "roomId": "playroom",
+      "name": "Fan",
+      "category": "appliance",
+      "width": 1.2,
+      "depth": 1.2,
+      "height": 0.3,
+      "elevation": 2.1
+    }
+  ]
+}

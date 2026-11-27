@@ -6,14 +6,14 @@ import { doorView, lightView } from '../state/state';
 import { presencePosition } from '../core/presence';
 import { sunPosition } from '../core/sun';
 import { coverPosition } from '../core/cover';
-import { debugObjectStates, deriveObjectState, resolveObject, statusEntityOf } from '../core/objects';
+import { debugObjectStates, deriveObjectState, optionalObjectEntityIds, resolveObject, statusEntityOf, type ObjectControlAction } from '../core/objects';
 import { debugEntityPrefix, debugState, debugStates, syntheticBindings } from '../core/debug-states';
 import { lockView } from '../core/lock';
 import { formatIgnoredElements, listIgnoredElements } from '../core/ignored-elements';
 import { roomStatusColor } from '../core/room-status';
 import { Renderer, type CameraCoordinates } from '../renderer/renderer';
 import { normalizeOpenings } from '../core/openings';
-import { filterFloorplanRooms } from '../core/room-filter';
+import { filterBindingsForRooms, filterFloorplanRooms } from '../core/room-filter';
 import { mergeBindingsFile, parseCardConfig, type GlobalBindingsFile, resolveCelestialConfig, type ParsedCardConfig, type ThreeFloorplanCardConfig } from './card-config';
 
 const styles = `
@@ -33,7 +33,9 @@ const styles = `
   .room-nav select { width: 148px; min-height: 38px; padding: 4px 8px; border: 1px solid #ffffff30; border-radius: 7px; background: #1d2a35; color: inherit; font: inherit; }
   .room-nav .areas-toggle { width: 42px; height: 42px; }
   .room-nav .cutaway-toggle { width: 42px; height: 42px; }
+  .room-nav .temperature-toggle { width: 42px; height: 42px; }
   .room-nav .coordinates-toggle { width: 42px; height: 42px; }
+  .room-nav .opening-states-toggle { width: 42px; height: 42px; }
   .filters { display: flex; flex-direction: column; gap: 6px; }
   .toolbar button { position: relative; display: grid; width: 42px; height: 42px; min-height: 42px; place-items: center; padding: 6px; border: 1px solid #ffffff24; border-radius: 9px; background: #233441; color: inherit; cursor: pointer; touch-action: manipulation; user-select: none; }
   .toolbar button[hidden] { display: none; }
@@ -68,6 +70,16 @@ const styles = `
   .debug-row input[type="range"] { width: 120px; }
   .camera-coordinates[hidden] { display: none; }
   .camera-coordinates pre { margin: 6px 0 0; overflow: auto; color: #bfe9d8; font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; user-select: text; }
+  .object-controls { box-sizing: border-box; position: absolute; z-index: 4; right: 12px; bottom: 12px; width: min(340px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: auto; padding: 14px; border: 1px solid #ffffff30; border-radius: 10px; background: var(--card-background-color, #101821f2); color: var(--primary-text-color, #f3f6f8); box-shadow: 0 8px 24px #0008; font: 14px/1.45 system-ui, sans-serif; }
+  .object-controls[hidden] { display: none; }
+  .object-controls h3 { margin: 0; font-size: 16px; }
+  .object-controls .control-state, .object-controls .control-feedback { margin: 8px 0; color: var(--secondary-text-color, #c2cbd1); }
+  .object-controls .control-feedback.error { color: var(--error-color, #ffaaaa); }
+  .object-controls label { display: grid; gap: 5px; margin: 12px 0; }
+  .object-controls select, .object-controls .object-action, .object-controls .object-more-info { box-sizing: border-box; width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid #ffffff30; border-radius: 7px; background: var(--secondary-background-color, #233441); color: inherit; font: inherit; }
+  .object-controls .object-action, .object-controls .object-more-info { margin-top: 8px; cursor: pointer; }
+  .object-controls button:focus-visible, .object-controls select:focus-visible { outline: 2px solid #78d9b8; outline-offset: 2px; }
+  .object-controls button:disabled, .object-controls select:disabled { cursor: not-allowed; opacity: 0.6; }
   @media (max-width: 480px) {
     .toolbar { top: 8px; left: 8px; padding: 6px; }
     .toolbar[data-position="right"] { right: 8px; }
@@ -155,6 +167,15 @@ function validateTargets(floorplan: Floorplan, config: ParsedCardConfig): Bindin
   validateEntityPlacements(floorplan);
   const roomIds = new Set(floorplan.rooms.map(room => room.id));
   const viewIds = new Set(config.cameraViews.map(view => view.id));
+  if (config.defaultView !== 'overview') {
+    const targetExists = config.defaultView.startsWith('room:')
+      ? roomIds.has(config.defaultView.slice('room:'.length))
+      : config.defaultView.startsWith('view:')
+        && viewIds.has(config.defaultView.slice('view:'.length));
+    if (!targetExists) {
+      throw new Error(`default_view "${config.defaultView}" must target overview, an existing room, or a camera view`);
+    }
+  }
   for (const viewId of viewIds) {
     if (roomIds.has(viewId)) {
       throw new Error(`Camera view ID "${viewId}" conflicts with a floorplan room ID`);
@@ -180,6 +201,57 @@ function validateTargets(floorplan: Floorplan, config: ParsedCardConfig): Bindin
   return resolveBindings(floorplan, config.bindings, config.renderer.visuals);
 }
 
+function validateFloorSelection(floorplan: Floorplan, config: ParsedCardConfig): void {
+  if (config.floors === 'all') return;
+  const floorIds = new Set((floorplan.floors ?? []).map(floor => floor.id));
+  const missingFloors = config.floors.filter(id => !floorIds.has(id));
+  if (missingFloors.length) throw new Error(`Unknown floor ID(s) in floors: ${missingFloors.join(', ')}`);
+}
+
+function withObjectBindings(floorplan: Floorplan, bindings: ParsedCardConfig['objectBindings']): Floorplan {
+  const objects = floorplan.objects ?? [];
+  const objectIds = new Set(objects.map(object => object.id));
+  for (const [objectId, binding] of Object.entries(bindings)) {
+    if (!objectIds.has(objectId)) throw new Error(`Object binding "${objectId}" was not found in the floorplan`);
+    if (binding.remaining_entity && !objects.find(object => object.id === objectId)?.status?.remaining) {
+      throw new Error(`Object binding "${objectId}" has a remaining-time entity but no status.remaining definition`);
+    }
+  }
+  if (!objects.length) return floorplan;
+  return {
+    ...floorplan,
+    objects: objects.map(object => {
+      const source = { ...object };
+      delete source.controls;
+      const binding = bindings[object.id];
+      if (!binding) return source;
+      const status = source.status ?? {};
+      const door = status.door || binding.door_entity
+        ? { ...status.door, ...(binding.door_entity ? { entity: binding.door_entity } : {}) }
+        : undefined;
+      const remaining = status.remaining
+        ? { ...status.remaining, ...(binding.remaining_entity ? { entity: binding.remaining_entity } : {}) }
+        : undefined;
+      const controls = binding.program_entity || binding.actions
+        ? {
+          ...(binding.program_entity ? { programEntity: binding.program_entity } : {}),
+          ...(binding.actions ? { actions: binding.actions } : {}),
+        }
+        : undefined;
+      return {
+        ...source,
+        status: {
+          ...status,
+          ...(binding.entity ? { entity: binding.entity } : {}),
+          ...(door ? { door } : {}),
+          ...(remaining ? { remaining } : {}),
+        },
+        ...(controls ? { controls } : {}),
+      };
+    }),
+  };
+}
+
 /** Applies the card's `rooms` selection, pruning bindings, alerts and room status that point at hidden rooms. */
 function selectRooms(full: Floorplan, config: ParsedCardConfig): Floorplan {
   if (!config.rooms) return full;
@@ -187,14 +259,11 @@ function selectRooms(full: Floorplan, config: ParsedCardConfig): Floorplan {
   const missing = config.rooms.filter(id => !known.has(id));
   if (missing.length) throw new Error(`Unknown room ID(s) in rooms: ${missing.join(', ')}`);
   const floorplan = filterFloorplanRooms(full, config.rooms);
-  const targets = new Set([
-    ...floorplan.rooms.map(room => room.id),
-    ...floorplan.rooms.flatMap(room => room.connectors.map(connector => connector.id)),
-  ]);
   const views = new Set(config.cameraViews.map(view => view.id));
-  const hidden = new Set(full.rooms.filter(room => !targets.has(room.id)).map(room => room.id));
-  config.bindings = config.bindings.filter(binding => !binding.targetId || targets.has(binding.targetId));
-  config.roomStatus = config.roomStatus.filter(status => targets.has(status.roomId));
+  const keptRoomIds = new Set(floorplan.rooms.map(room => room.id));
+  const hidden = new Set(full.rooms.filter(room => !keptRoomIds.has(room.id)).map(room => room.id));
+  config.bindings = filterBindingsForRooms(full, config.rooms, config.bindings);
+  config.roomStatus = config.roomStatus.filter(status => keptRoomIds.has(status.roomId));
   config.alerts = config.alerts
     .map(alert => ({ ...alert, effects: alert.effects.filter(effect => !hidden.has(effect.target) || views.has(effect.target)) }))
     .filter(alert => alert.effects.length > 0);
@@ -257,6 +326,7 @@ export class ThreeFloorplanCard extends HTMLElement {
   private debugPanel!: HTMLDivElement;
   private actionProvider?: HomeAssistantActionProvider;
   private readonly signatures = new Map<string, string>();
+  private readonly doorSignatures = new Map<string, string>();
   private readonly shadow: ShadowRoot;
   private readonly cardElement: HTMLDivElement;
   private readonly stage: HTMLDivElement;
@@ -267,7 +337,13 @@ export class ThreeFloorplanCard extends HTMLElement {
   private readonly coordinatesButton: HTMLButtonElement;
   private readonly coordinatesPanel: HTMLDivElement;
   private readonly coordinatesText: HTMLPreElement;
+  private readonly objectControlsPanel: HTMLDivElement;
+  private readonly objectControlsTitle: HTMLHeadingElement;
+  private readonly objectControlsContent: HTMLDivElement;
+  private readonly objectControlsFeedback: HTMLParagraphElement;
   private readonly floorButtons: HTMLDivElement;
+  private readonly temperatureButton: HTMLButtonElement;
+  private temperatureOverlayVisible = false;
   private readonly treesButton: HTMLButtonElement;
   private readonly objectsButton: HTMLButtonElement;
   private objectsMode: 'configured' | 'no-furniture' | 'none' = 'configured';
@@ -275,6 +351,7 @@ export class ThreeFloorplanCard extends HTMLElement {
   private readonly ignoredPanel: HTMLDivElement;
   private readonly areasButton: HTMLButtonElement;
   private readonly cutawayButton: HTMLButtonElement;
+  private readonly openingStatesButton: HTMLButtonElement;
   private readonly filterButtons = new Map<Binding['kind'], HTMLButtonElement>();
   private readonly visibleKinds = new Map<Binding['kind'], boolean>([
     ['light', true],
@@ -288,11 +365,15 @@ export class ThreeFloorplanCard extends HTMLElement {
   private generation = 0;
   private loadingGeneration?: number;
   private floorplan?: Floorplan;
+  private activeObjectControlsId?: string;
+  private objectControlsMessage = '';
+  private objectControlsError = false;
+  private pendingObjectControl?: string;
 
   constructor() {
     super();
     this.shadow = this.attachShadow({ mode: 'open' });
-    this.shadow.innerHTML = `<style>${styles}</style><div class="card"><div class="canvas"></div><div class="toolbar" role="toolbar" aria-label="Floorplan controls"><div class="room-nav"><select aria-label="Choose a room or saved camera view"><option value="">Rooms</option></select><button class="areas-toggle" type="button" aria-label="Hide site areas" title="Hide site areas" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 17l3-4 3 2 4-7 4 3v6"/><circle cx="8" cy="7" r="2"/></svg></button><button class="cutaway-toggle" type="button" aria-label="Enable wall cutaway" title="Fade camera-facing walls" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V5l8-2 8 2v15M4 5l8 3 8-3M12 8v12M4 20l8-3 8 3"/><path d="m8 11 1.5 1.5L12 10"/></svg></button><button class="coordinates-toggle" type="button" aria-label="Show camera coordinates" title="Show camera coordinates (C)" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v5m0 8v5M3 12h5m8 0h5"/><circle cx="12" cy="12" r="4"/></svg></button><button class="trees-toggle" type="button" aria-label="Show trees" title="Show trees" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="6"/><path d="M12 15v6M9 21h6"/></svg></button><button class="objects-toggle" type="button" aria-label="Objects: as configured" title="Objects: as configured" aria-pressed="true" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg></button><button class="ignored-toggle" type="button" aria-label="Show ignored elements" title="Show ignored elements" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3.5v.5"/></svg></button><button class="home" type="button" aria-label="Show whole floorplan" title="Show whole floorplan" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7"/><path d="M5 9v12h14V9M9 21v-7h6v7"/></svg></button></div><div class="floor-buttons" aria-label="Floor visibility"></div><div class="filters" aria-label="Entity visibility filters"></div></div><div class="camera-coordinates" role="region" aria-label="Camera view coordinates" hidden><div class="panel-head"><strong>Camera view coordinates · press C to hide</strong><button class="panel-close" type="button" aria-label="Close camera coordinates">×</button></div><pre></pre></div><div class="ignored-overlay" role="region" aria-label="Ignored floorplan elements" hidden><div class="panel-head"><strong>Ignored floorplan elements</strong><button class="panel-close" type="button" aria-label="Close ignored elements">×</button></div><pre></pre></div><div class="debug-panel" role="region" aria-label="Debug entity tester" hidden><div class="panel-head"><strong>Debug · entity tester</strong><button class="panel-close" type="button" aria-label="Close debug panel">×</button></div><div class="debug-list"></div></div><div class="status" role="status" aria-live="polite">Waiting for Home Assistant.</div></div>`;
+    this.shadow.innerHTML = `<style>${styles}</style><div class="card"><div class="canvas"></div><div class="toolbar" role="toolbar" aria-label="Floorplan controls"><div class="room-nav"><select aria-label="Choose a room or saved camera view"><option value="">Rooms</option></select><button class="areas-toggle" type="button" aria-label="Hide site areas" title="Hide site areas" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 17l3-4 3 2 4-7 4 3v6"/><circle cx="8" cy="7" r="2"/></svg></button><button class="cutaway-toggle" type="button" aria-label="Enable wall cutaway" title="Fade camera-facing walls" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V5l8-2 8 2v15M4 5l8 3 8-3M12 8v12M4 20l8-3 8 3"/><path d="m8 11 1.5 1.5L12 10"/></svg></button><button class="temperature-toggle" type="button" aria-label="Show temperature overlay" title="Show temperature overlay" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 14.8V5a3 3 0 0 0-6 0v9.8a5 5 0 1 0 6 0Z"/><path d="M11 7v10"/></svg></button><button class="opening-states-toggle" type="button" aria-label="Keep door and window states visible" title="Keep door and window states visible" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button><button class="coordinates-toggle" type="button" aria-label="Show camera coordinates" title="Show camera coordinates (C)" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v5m0 8v5M3 12h5m8 0h5"/><circle cx="12" cy="12" r="4"/></svg></button><button class="trees-toggle" type="button" aria-label="Show trees" title="Show trees" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="6"/><path d="M12 15v6M9 21h6"/></svg></button><button class="objects-toggle" type="button" aria-label="Objects: as configured" title="Objects: as configured" aria-pressed="true" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg></button><button class="ignored-toggle" type="button" aria-label="Show ignored elements" title="Show ignored elements" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3.5v.5"/></svg></button><button class="home" type="button" aria-label="Show whole floorplan" title="Show whole floorplan" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7"/><path d="M5 9v12h14V9M9 21v-7h6v7"/></svg></button></div><div class="floor-buttons" aria-label="Floor visibility"></div><div class="filters" aria-label="Entity visibility filters"></div></div><div class="camera-coordinates" role="region" aria-label="Camera view coordinates" hidden><div class="panel-head"><strong>Camera view coordinates · press C to hide</strong><button class="panel-close" type="button" aria-label="Close camera coordinates">×</button></div><pre></pre></div><div class="ignored-overlay" role="region" aria-label="Ignored floorplan elements" hidden><div class="panel-head"><strong>Ignored floorplan elements</strong><button class="panel-close" type="button" aria-label="Close ignored elements">×</button></div><pre></pre></div><div class="debug-panel" role="region" aria-label="Debug entity tester" hidden><div class="panel-head"><strong>Debug · entity tester</strong><button class="panel-close" type="button" aria-label="Close debug panel">×</button></div><div class="debug-list"></div></div><div class="object-controls" role="dialog" aria-modal="false" aria-labelledby="object-controls-title" hidden><div class="panel-head"><h3 id="object-controls-title"></h3><button class="panel-close" type="button" aria-label="Close appliance controls">×</button></div><div class="object-controls-content"></div><p class="control-feedback" role="status" aria-live="polite"></p></div><div class="status" role="status" aria-live="polite">Waiting for Home Assistant.</div></div>`;
     this.cardElement = this.shadow.querySelector<HTMLDivElement>('.card')!;
     this.stage = this.shadow.querySelector<HTMLDivElement>('.canvas')!;
     this.stage.tabIndex = 0;
@@ -307,7 +388,12 @@ export class ThreeFloorplanCard extends HTMLElement {
     this.coordinatesButton = this.shadow.querySelector<HTMLButtonElement>('.coordinates-toggle')!;
     this.coordinatesPanel = this.shadow.querySelector<HTMLDivElement>('.camera-coordinates')!;
     this.coordinatesText = this.coordinatesPanel.querySelector<HTMLPreElement>('pre')!;
+    this.objectControlsPanel = this.shadow.querySelector<HTMLDivElement>('.object-controls')!;
+    this.objectControlsTitle = this.shadow.querySelector<HTMLHeadingElement>('#object-controls-title')!;
+    this.objectControlsContent = this.objectControlsPanel.querySelector<HTMLDivElement>('.object-controls-content')!;
+    this.objectControlsFeedback = this.objectControlsPanel.querySelector<HTMLParagraphElement>('.control-feedback')!;
     this.floorButtons = this.shadow.querySelector<HTMLDivElement>('.floor-buttons')!;
+    this.temperatureButton = this.shadow.querySelector<HTMLButtonElement>('.temperature-toggle')!;
     this.treesButton = this.shadow.querySelector<HTMLButtonElement>('.trees-toggle')!;
     this.objectsButton = this.shadow.querySelector<HTMLButtonElement>('.objects-toggle')!;
     this.ignoredButton = this.shadow.querySelector<HTMLButtonElement>('.ignored-toggle')!;
@@ -316,8 +402,25 @@ export class ThreeFloorplanCard extends HTMLElement {
     this.shadow.querySelector('.ignored-overlay .panel-close')!.addEventListener('click', () => this.setIgnoredVisible(false));
     this.shadow.querySelector('.camera-coordinates .panel-close')!.addEventListener('click', () => this.setCameraCoordinatesVisible(false));
     this.shadow.querySelector('.debug-panel .panel-close')!.addEventListener('click', () => this.setDebugPanelVisible(false));
+    this.objectControlsPanel.querySelector('.panel-close')!.addEventListener('click', () => this.closeObjectControls());
+    this.objectControlsPanel.addEventListener('keydown', event => {
+      if (event.key === 'Escape') this.closeObjectControls();
+    });
+    this.stage.addEventListener('pointerdown', () => {
+      if (!this.objectControlsPanel.hidden) this.closeObjectControls(false);
+    });
     this.areasButton = this.shadow.querySelector<HTMLButtonElement>('.areas-toggle')!;
     this.cutawayButton = this.shadow.querySelector<HTMLButtonElement>('.cutaway-toggle')!;
+    this.openingStatesButton = this.shadow.querySelector<HTMLButtonElement>('.opening-states-toggle')!;
+    this.temperatureButton.addEventListener('click', () => {
+      this.temperatureOverlayVisible = !this.temperatureOverlayVisible;
+      this.updateTemperatureOverlay();
+    });
+    this.openingStatesButton.addEventListener('click', () => {
+      const visible = this.openingStatesButton.getAttribute('aria-pressed') !== 'true';
+      this.renderer?.setOpeningStatesPinned(visible);
+      this.updateOpeningStatesButton(visible);
+    });
     this.roomSelect.addEventListener('change', () => {
       const separator = this.roomSelect.value.indexOf(':');
       if (separator < 0) return;
@@ -398,7 +501,12 @@ export class ThreeFloorplanCard extends HTMLElement {
         if (file) this.config = parseCardConfig(mergeBindingsFile(this.rawConfig, file));
         if (generation !== this.generation || !this.config) return;
       }
-      const floorplan = selectRooms(await loadFloorplan(this.config.source), this.config);
+      const loadedFloorplan = withObjectBindings(
+        await loadFloorplan(this.config.source),
+        this.config.objectBindings,
+      );
+      validateFloorSelection(loadedFloorplan, this.config);
+      const floorplan = selectRooms(loadedFloorplan, this.config);
       if (generation !== this.generation || !this.isConnected || !this.config || !this.homeAssistant) return;
       this.config.bindings = validateTargets(floorplan, this.config);
       if (this.config.debug) {
@@ -407,6 +515,8 @@ export class ThreeFloorplanCard extends HTMLElement {
       this.floorplan = floorplan;
       this.populateRoomPicker(floorplan);
       this.areasButton.hidden = !floorplan.areas?.length;
+      this.temperatureOverlayVisible = false;
+      this.updateTemperatureButton();
       if (this.debugButton) this.debugButton.hidden = !this.config?.debug;
       if (this.debugPanelButton) this.debugPanelButton.hidden = !this.config?.debug;
       this.setDebugPanelVisible(false);
@@ -429,21 +539,39 @@ export class ThreeFloorplanCard extends HTMLElement {
         resolveCelestialConfig(this.config.celestial, floorplan),
         this.config.roomStatus,
         this.config.cameraViews,
+        {
+          wallThickness: this.config.wallThickness,
+          cutawayWallHeightPercent: this.config.cutawayWallHeightPercent,
+          cutawayWallTransparency: this.config.cutawayWallTransparency,
+          floorGap: this.config.floorGap,
+        },
       );
       this.createFloorButtons();
+      this.renderer.setSensorDisplay(this.config.sensorDisplay);
+      this.renderer.setCutawayMode(this.config.initialWallMode);
       this.updateAreasButton();
       this.updateTreesButton();
       this.objectsMode = 'configured';
       this.updateObjectsButton();
       this.updateCutawayButton();
+      this.updateOpeningStatesButton(false);
       this.renderer.setObjectDisplayDefaults(this.config.objects);
       this.renderer.setInteractionHandler((target, held) => this.handleInteraction(target, held));
-      this.renderer.setRoomSelectionHandler(roomId => this.focusRoom(roomId));
+      this.renderer.setRoomSelectionHandler((roomId, action) => {
+        if (action === 'overview') this.showOverview();
+        else if (action === 'room-mode') this.enterRoomMode(roomId);
+        else this.focusRoom(roomId);
+      });
       this.applyEntityFilters();
       this.stateProvider = new HomeAssistantStateProvider(this.homeAssistant);
       this.actionProvider = new HomeAssistantActionProvider(this.homeAssistant, this);
       this.status.hidden = true;
       this.updateEntities(true);
+      if (this.config.defaultView.startsWith('room:')) {
+        this.focusRoom(this.config.defaultView.slice('room:'.length));
+      } else if (this.config.defaultView.startsWith('view:')) {
+        this.focusCameraView(this.config.defaultView.slice('view:'.length));
+      }
     } catch (error) {
       if (generation === this.generation) {
         this.teardownRenderer();
@@ -463,9 +591,12 @@ export class ThreeFloorplanCard extends HTMLElement {
       button.type = 'button';
       button.className = 'floor';
       button.textContent = String(index + 1);
-      button.title = `Double-click to spread floors. ${level.name} (${level.elevation} m, height ${level.height} m)`;
+      button.dataset.floorId = level.id;
+      button.title = `Double-click to spread floors by ${this.config?.floorGap ?? 2} m. ${level.name} (${level.elevation} m, height ${level.height} m)`;
       button.setAttribute('aria-label', `Toggle ${level.name}`);
-      button.setAttribute('aria-pressed', 'true');
+      const visible = this.config?.floors === 'all' || this.config?.floors.includes(level.id) === true;
+      this.renderer?.setFloorVisible(level.id, visible);
+      button.setAttribute('aria-pressed', String(visible));
       button.addEventListener('click', () => {
         const visible = !this.renderer?.floorVisible(level.id);
         this.renderer?.setFloorVisible(level.id, visible);
@@ -638,14 +769,22 @@ export class ThreeFloorplanCard extends HTMLElement {
 
   private updateEntities(force = false): void {
     if (!this.config || !this.stateProvider || !this.renderer) return;
-    const tracked = new Set([
+    const objects = this.floorplan?.objects ?? [];
+    const required = new Set([
       ...this.config.bindings.map(binding => binding.entityId),
+      ...objects.flatMap(object => [
+        statusEntityOf(object, this.floorplan?.entityPlacements),
+        object.status?.door?.entity,
+      ].filter((entityId): entityId is string => entityId !== undefined)),
       ...this.config.alerts.map(alert => alert.entity),
       ...this.config.roomStatus.map(status => status.entityId),
       ...(['sun', 'moon'] as const)
         .map(body => this.config?.celestial?.[body]?.entityId)
         .filter((entityId): entityId is string => entityId !== undefined),
     ]);
+    const optional = optionalObjectEntityIds(objects);
+    for (const entityId of required) optional.delete(entityId);
+    const tracked = new Set([...required, ...optional]);
     const changed = new Set<string>();
     for (const entityId of tracked) {
       const signature = entitySignature(this.entityFor(entityId));
@@ -672,7 +811,17 @@ export class ThreeFloorplanCard extends HTMLElement {
           : undefined;
         this.renderer.updateSensor(binding.ref, entity?.state === 'on', detected);
       } else if (binding.targetId) {
-        this.renderer.updateDoor(binding.targetId, doorView(entity), binding.mode);
+        const state = doorView(entity);
+        const stateSignature = `${state.available === false ? 'unavailable' : state.open ? 'open' : 'closed'}`;
+        const indicatorKey = `${binding.targetId}:${binding.mode ?? 'open'}:${binding.entityId}`;
+        const previousState = this.doorSignatures.get(indicatorKey);
+        this.doorSignatures.set(indicatorKey, stateSignature);
+        this.renderer.updateDoor(
+          binding.targetId,
+          state,
+          binding.mode,
+          previousState !== undefined && previousState !== stateSignature,
+        );
       }
     }
 
@@ -699,13 +848,17 @@ export class ThreeFloorplanCard extends HTMLElement {
     }
     for (const status of this.config.roomStatus) {
       if (!force && !changed.has(status.entityId)) continue;
+      const showNumericOverlay = !status.ranges
+        || !this.config.temperatureOverlay
+        || this.temperatureOverlayVisible;
       this.renderer.updateRoomStatus(
         status.roomId,
-        roomStatusColor(status, this.stateProvider.getEntity(status.entityId)),
+        showNumericOverlay ? roomStatusColor(status, this.stateProvider.getEntity(status.entityId)) : undefined,
       );
     }
-    const missing = [...tracked].filter(entityId => !entityId.startsWith(debugEntityPrefix) && !this.stateProvider?.getEntity(entityId));
-    const unavailable = [...tracked].filter(entityId => {
+    this.renderObjectControls();
+    const missing = [...required].filter(entityId => !entityId.startsWith(debugEntityPrefix) && !this.stateProvider?.getEntity(entityId));
+    const unavailable = [...required].filter(entityId => {
       const state = this.stateProvider?.getState(entityId);
       return state === 'unknown' || state === 'unavailable';
     });
@@ -719,9 +872,25 @@ export class ThreeFloorplanCard extends HTMLElement {
   }
 
   private handleInteraction(target: string, held: boolean): void {
-    if (!this.config || !this.actionProvider) return;
+    if (!this.config) return;
+    if (target.startsWith('object-ready:')) {
+      this.renderer?.acknowledgeObject(target.slice('object-ready:'.length));
+      return;
+    }
     if (target.startsWith('object:')) {
-      const entityId = this.renderer?.objectEntity(target.slice('object:'.length));
+      const objectId = target.slice('object:'.length);
+      const object = this.floorplan?.objects?.find(item => item.id === objectId);
+      if (object?.controls?.programEntity || object?.controls?.actions?.length) {
+        this.openObjectControls(objectId);
+      } else {
+        const entityId = this.renderer?.objectEntity(objectId);
+        if (entityId) this.actionProvider?.moreInfo(entityId);
+      }
+      return;
+    }
+    if (!this.actionProvider) return;
+    if (target.startsWith('object-door:')) {
+      const entityId = this.renderer?.objectDoorEntity(target.slice('object-door:'.length));
       if (entityId) this.actionProvider.moreInfo(entityId);
       return;
     }
@@ -738,6 +907,155 @@ export class ThreeFloorplanCard extends HTMLElement {
       void this.actionProvider.toggle(binding.entityId).catch(error => {
         this.setStatus(`Unable to toggle ${binding.entityId}: ${String(error)}`, true);
       });
+    }
+  }
+
+  private openObjectControls(objectId: string): void {
+    this.activeObjectControlsId = objectId;
+    this.objectControlsMessage = '';
+    this.objectControlsError = false;
+    this.objectControlsPanel.hidden = false;
+    this.renderObjectControls();
+    const firstControl = this.objectControlsPanel.querySelector<HTMLElement>('[data-control-key]:not(:disabled)');
+    (firstControl ?? this.objectControlsPanel.querySelector<HTMLButtonElement>('.panel-close'))?.focus();
+  }
+
+  private closeObjectControls(restoreFocus = true): void {
+    this.activeObjectControlsId = undefined;
+    this.objectControlsPanel.hidden = true;
+    this.objectControlsMessage = '';
+    this.objectControlsFeedback.hidden = true;
+    if (restoreFocus) this.stage.focus();
+  }
+
+  private renderObjectControls(): void {
+    const objectId = this.activeObjectControlsId;
+    if (!objectId || this.objectControlsPanel.hidden) return;
+    const object = this.floorplan?.objects?.find(item => item.id === objectId);
+    if (!object) {
+      this.closeObjectControls(false);
+      return;
+    }
+
+    const activeElement = this.shadow.activeElement as HTMLElement | null;
+    const focusKey = activeElement?.dataset.controlKey;
+    const focusedProgram = activeElement instanceof HTMLSelectElement
+      && activeElement.dataset.controlKey === 'program'
+      ? activeElement.value
+      : undefined;
+    const controls = object.controls ?? {};
+    const statusEntity = statusEntityOf(object, this.floorplan?.entityPlacements);
+    const status = statusEntity ? this.entityFor(statusEntity) : undefined;
+    this.objectControlsTitle.textContent = object.name ?? object.id;
+    this.objectControlsContent.replaceChildren();
+
+    if (statusEntity) {
+      const state = document.createElement('p');
+      state.className = 'control-state';
+      state.textContent = `Status: ${status?.state ?? 'unavailable'}`;
+      this.objectControlsContent.append(state);
+    }
+
+    if (controls.programEntity) {
+      const entity = this.entityFor(controls.programEntity);
+      const rawOptions = entity?.attributes.options;
+      const options = Array.isArray(rawOptions)
+        ? rawOptions.filter((option): option is string => typeof option === 'string')
+        : [];
+      const label = document.createElement('label');
+      label.textContent = `Program (${controls.programEntity})`;
+      const select = document.createElement('select');
+      select.className = 'program-select';
+      select.dataset.controlKey = 'program';
+      select.setAttribute('aria-label', `Program for ${object.name ?? object.id}`);
+      const placeholder = document.createElement('option');
+      placeholder.value = '';
+      placeholder.textContent = options.length ? 'Choose a program' : 'No programs available';
+      select.append(placeholder);
+      options.forEach(option => {
+        const entry = document.createElement('option');
+        entry.value = option;
+        entry.textContent = option;
+        select.append(entry);
+      });
+      const selectedOption = focusedProgram ?? entity?.state ?? '';
+      select.value = options.includes(selectedOption) ? selectedOption : '';
+      select.disabled = !entity || entity.state === 'unavailable' || options.length === 0
+        || this.pendingObjectControl !== undefined;
+      select.addEventListener('change', () => {
+        if (select.value) void this.selectObjectProgram(controls.programEntity!, select.value);
+      });
+      label.append(select);
+      this.objectControlsContent.append(label);
+    }
+
+    controls.actions?.forEach((action, index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'object-action';
+      button.textContent = action.label;
+      button.dataset.controlKey = `action-${index}`;
+      button.disabled = this.pendingObjectControl !== undefined
+        || !this.entityFor(action.entity)
+        || this.entityFor(action.entity)?.state === 'unavailable';
+      button.title = `${action.service} → ${action.entity}`;
+      button.addEventListener('click', () => { void this.runObjectControlAction(action, index); });
+      this.objectControlsContent.append(button);
+    });
+
+    if (statusEntity) {
+      const moreInfo = document.createElement('button');
+      moreInfo.type = 'button';
+      moreInfo.className = 'object-more-info';
+      moreInfo.textContent = 'More info in Home Assistant';
+      moreInfo.addEventListener('click', () => {
+        this.closeObjectControls(false);
+        this.actionProvider?.moreInfo(statusEntity);
+      });
+      this.objectControlsContent.append(moreInfo);
+    }
+
+    this.objectControlsFeedback.textContent = this.objectControlsMessage;
+    this.objectControlsFeedback.hidden = !this.objectControlsMessage;
+    this.objectControlsFeedback.classList.toggle('error', this.objectControlsError);
+    if (focusKey) {
+      this.objectControlsPanel.querySelector<HTMLElement>(`[data-control-key="${focusKey}"]`)?.focus();
+    }
+  }
+
+  private async runObjectControlAction(action: ObjectControlAction, index: number): Promise<void> {
+    if (!this.actionProvider) return;
+    this.pendingObjectControl = `action-${index}`;
+    this.objectControlsMessage = `Sending ${action.label}…`;
+    this.objectControlsError = false;
+    this.renderObjectControls();
+    try {
+      await this.actionProvider.runObjectAction(action);
+      this.objectControlsMessage = `${action.label} command sent to Home Assistant.`;
+    } catch (error) {
+      this.objectControlsMessage = `Unable to run ${action.label}: ${String(error)}`;
+      this.objectControlsError = true;
+    } finally {
+      this.pendingObjectControl = undefined;
+      this.renderObjectControls();
+    }
+  }
+
+  private async selectObjectProgram(entityId: string, option: string): Promise<void> {
+    if (!this.actionProvider) return;
+    this.pendingObjectControl = 'program';
+    this.objectControlsMessage = 'Sending program selection…';
+    this.objectControlsError = false;
+    this.renderObjectControls();
+    try {
+      await this.actionProvider.selectOption(entityId, option);
+      this.objectControlsMessage = 'Program selection sent to Home Assistant.';
+    } catch (error) {
+      this.objectControlsMessage = `Unable to select program: ${String(error)}`;
+      this.objectControlsError = true;
+    } finally {
+      this.pendingObjectControl = undefined;
+      this.renderObjectControls();
     }
   }
 
@@ -870,6 +1188,28 @@ export class ThreeFloorplanCard extends HTMLElement {
     this.setStateDots(this.cutawayButton, 3, ['off', 'fade', 'hide'].indexOf(mode));
   }
 
+  private updateOpeningStatesButton(pinned: boolean): void {
+    this.openingStatesButton.hidden = (this.renderer?.openingIndicatorCount ?? 0) === 0;
+    this.openingStatesButton.setAttribute('aria-pressed', String(pinned));
+    const label = pinned ? 'Show door and window states briefly' : 'Keep door and window states visible';
+    this.openingStatesButton.setAttribute('aria-label', label);
+    this.openingStatesButton.title = label;
+  }
+
+  private updateTemperatureButton(): void {
+    const hasNumericRules = this.config?.roomStatus.some(status => status.ranges !== undefined) ?? false;
+    this.temperatureButton.hidden = !this.config?.temperatureOverlay || !hasNumericRules;
+    this.temperatureButton.setAttribute('aria-pressed', String(this.temperatureOverlayVisible));
+    const label = this.temperatureOverlayVisible ? 'Hide temperature overlay' : 'Show temperature overlay';
+    this.temperatureButton.setAttribute('aria-label', label);
+    this.temperatureButton.title = label;
+  }
+
+  private updateTemperatureOverlay(): void {
+    this.updateTemperatureButton();
+    this.updateEntities(true);
+  }
+
   /** Shows every state of a multi-state button as dots, the current one filled. */
   private setStateDots(button: HTMLButtonElement, count: number, index: number): void {
     let dots = button.querySelector<HTMLSpanElement>('.dots');
@@ -942,11 +1282,33 @@ export class ThreeFloorplanCard extends HTMLElement {
   private focusRoom(roomId: string): void {
     const room = this.floorplan?.rooms.find(item => item.id === roomId);
     if (!room) return;
+    const floorId = room.floor ?? this.renderer?.floorLevels()[0]?.id;
+    if (floorId && !this.renderer?.floorVisible(floorId)) {
+      this.renderer?.setFloorVisible(floorId, true);
+      this.floorButtons.querySelector<HTMLButtonElement>(`[data-floor-id="${CSS.escape(floorId)}"]`)
+        ?.setAttribute('aria-pressed', 'true');
+    }
     this.renderer?.focusRoom(roomId);
     this.roomSelect.value = `room:${roomId}`;
     this.roomSelect.hidden = false;
     this.roomSelect.setAttribute('aria-label', `Focused room: ${room.name}`);
     this.homeButton.hidden = false;
+    this.homeButton.title = 'Show whole floorplan';
+    this.homeButton.setAttribute('aria-label', 'Show whole floorplan');
+    this.stage.setAttribute('aria-label', `Focused room: ${room.name}. Long press for an eye-level room view. Double-click to return to the overview.`);
+  }
+
+  private enterRoomMode(roomId: string): void {
+    const room = this.floorplan?.rooms.find(item => item.id === roomId);
+    if (!room) return;
+    this.renderer?.enterRoomMode(roomId);
+    this.roomSelect.value = `room:${roomId}`;
+    this.roomSelect.hidden = false;
+    this.roomSelect.setAttribute('aria-label', `Room view: ${room.name}`);
+    this.homeButton.hidden = false;
+    this.homeButton.title = 'Exit room view to overview';
+    this.homeButton.setAttribute('aria-label', 'Exit room view to overview');
+    this.stage.setAttribute('aria-label', `Eye-level view of ${room.name}. Drag to look around. Use the overview button to exit.`);
   }
 
   private focusCameraView(viewId: string): void {
@@ -957,6 +1319,9 @@ export class ThreeFloorplanCard extends HTMLElement {
     this.roomSelect.hidden = false;
     this.roomSelect.setAttribute('aria-label', `Focused camera view: ${view.name}`);
     this.homeButton.hidden = false;
+    this.homeButton.title = 'Show whole floorplan';
+    this.homeButton.setAttribute('aria-label', 'Show whole floorplan');
+    this.stage.setAttribute('aria-label', 'Focused camera view. Use the overview button to return.');
   }
 
   private showOverview(): void {
@@ -965,6 +1330,9 @@ export class ThreeFloorplanCard extends HTMLElement {
     this.roomSelect.hidden = false;
     this.roomSelect.setAttribute('aria-label', 'Choose a room or saved camera view');
     this.homeButton.hidden = true;
+    this.homeButton.title = 'Show whole floorplan';
+    this.homeButton.setAttribute('aria-label', 'Show whole floorplan');
+    this.stage.setAttribute('aria-label', 'Interactive floorplan. Focus and press C to show camera coordinates. Click a room to focus, double-click the focused room to return, or press and hold a room for an eye-level view.');
   }
 
   private setStatus(message: string, error = false): void {
@@ -975,6 +1343,8 @@ export class ThreeFloorplanCard extends HTMLElement {
   }
 
   private teardownRenderer(): void {
+    this.closeObjectControls(false);
+    this.pendingObjectControl = undefined;
     this.renderer?.dispose();
     this.renderer = undefined;
     this.setCameraCoordinatesVisible(false);
@@ -982,6 +1352,8 @@ export class ThreeFloorplanCard extends HTMLElement {
     this.stateProvider = undefined;
     this.actionProvider = undefined;
     this.signatures.clear();
+    this.doorSignatures.clear();
+    this.updateOpeningStatesButton(false);
     this.floorplan = undefined;
     this.stage.replaceChildren();
   }

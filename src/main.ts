@@ -117,6 +117,7 @@ async function main(): Promise<void> {
           renderer.updateCover(binding.targetId, coverPosition(state));
         } else if (binding.targetId) renderer.updateDoor(binding.targetId, doorView(state));
       }
+      renderer.updateObjects({ getEntity: entityId => provider.getEntity(entityId) });
       evaluate();
     });
     evaluate();

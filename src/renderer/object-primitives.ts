@@ -12,7 +12,7 @@ interface Size {
   height: number;
 }
 
-type Builder = (size: Size, parts: Parts) => THREE.Object3D | void;
+type Builder = (size: Size, parts: Parts, removableDoor?: boolean) => THREE.Object3D | void;
 
 /** Creates meshes in a frame where x is the width, z the depth (front at -z) and y goes up from the bottom of the object. */
 class Parts {
@@ -93,11 +93,36 @@ const BUILDERS: Record<string, Builder> = {
       p.cylinder(Math.min(width, depth) * 0.17, 0.012, sx * width * 0.22, height + 0.006, sz * depth * 0.22, true);
     }
   },
-  dishwasher: (size, p) => {
+  dishwasher: (size, p, removableDoor) => {
     const { width, depth, height } = size;
-    cabinet(size, p);
+    if (removableDoor) {
+      const wall = Math.min(width * 0.055, depth * 0.07, 0.04);
+      p.box(wall, height, depth, -width / 2 + wall / 2, height / 2, 0);
+      p.box(wall, height, depth, width / 2 - wall / 2, height / 2, 0);
+      p.box(width - wall * 2, wall, depth, 0, wall / 2, 0);
+      p.box(width - wall * 2, wall, depth, 0, height - wall / 2, 0);
+      p.box(width - wall * 2, height - wall * 2, wall, 0, height / 2, depth / 2 - wall / 2);
+
+      const interior = new THREE.Mesh(
+        new THREE.BoxGeometry(width - wall * 3, height - wall * 3, 0.012),
+        new THREE.MeshStandardMaterial({ color: 0x18232a, roughness: 0.9 }),
+      );
+      interior.name = 'dishwasher-interior';
+      interior.position.set(0, height / 2, depth / 2 - wall - 0.007);
+      interior.receiveShadow = true;
+      p.group.add(interior);
+      for (const x of [-1, 1]) {
+        p.box(wall * 0.65, 0.014, depth * 0.68, x * width * 0.28, height * 0.62, 0, true);
+        p.box(wall * 0.65, 0.014, depth * 0.68, x * width * 0.28, height * 0.38, 0, true);
+      }
+    } else {
+      cabinet(size, p);
+    }
     p.box(width * 0.9, height * 0.1, EDGE, 0, height * 0.92, -depth / 2 - EDGE / 2, true);
-    p.box(width * 0.5, 0.025, 0.03, 0, height * 0.8, -depth / 2 - 0.015, true);
+    if (!removableDoor) {
+      const fixedHandle = p.box(width * 0.5, 0.025, 0.03, 0, height * 0.8, -depth / 2 - 0.015, true);
+      fixedHandle.name = 'dishwasher-front-handle';
+    }
   },
   'washing-machine': frontLoader,
   dryer: frontLoader,
@@ -202,10 +227,16 @@ export const hasPrimitive = (type: string): boolean => type in BUILDERS;
  * @param accent Material for doors, handles and cushions.
  * @returns The shape and its optional spinning part, or undefined when the type has no shape.
  */
-export const buildPrimitive = (type: string, size: Size, body: THREE.Material, accent: THREE.Material): PrimitiveBuild | undefined => {
+export const buildPrimitive = (
+  type: string,
+  size: Size,
+  body: THREE.Material,
+  accent: THREE.Material,
+  options: { removableDoor?: boolean } = {},
+): PrimitiveBuild | undefined => {
   const builder = BUILDERS[type];
   if (!builder) return undefined;
   const parts = new Parts(body, accent);
-  const spinner = builder(size, parts);
+  const spinner = builder(size, parts, options.removableDoor);
   return { group: parts.group, ...(spinner ? { spinner } : {}) };
 };

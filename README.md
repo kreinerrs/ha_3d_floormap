@@ -41,12 +41,21 @@ floorplan:
   source: /local/floorplans/home.json
 
 height: 900 # optional display height in pixels; defaults to 480
+floors: all # or a list of floor IDs to show initially
+floor_gap: 2 # separation in floorplan units when floors are spread apart
+default_view: overview # overview, room:<room ID>, or view:<camera view ID>
 
 bindings_file: /local/floorplans/home.bindings.json # optional shared bindings, alerts and room_status
-rooms: [living, dining] # optional; show only these room IDs (site areas, stairs and objects are hidden)
+rooms: [living, dining] # optional; show only these room IDs (their appliances/stairs remain visible)
+
+sensors:
+  display: coverage # coverage or icons
+
+temperature_overlay: true # add a toolbar toggle for numeric room_status ranges
 
 objects: # optional defaults for how objects are drawn
   display: shown # shown, transparent, hidden, active or active-else-transparent
+  appliance: shown # show/hide all appliances; per-object settings take precedence
   furniture: transparent # per category: appliance / furniture; wins over display, an object's own display wins over both
 
 toolbar:
@@ -65,7 +74,11 @@ camera_views:
 
 appearance:
   style: standard # standard, comic, or futuristic
+  wall_display: full # initial mode: full, percentage, or none; toolbar button cycles through all modes
   line_thickness: 3 # outline width in pixels for comic/futuristic styles
+  wall_thickness: 0.16 # optional floorplan units; overrides floorplan value
+  wall_height: 100 # camera-facing wall height in cutaway mode (0-100% from room floor)
+  wall_transparency: 70 # camera-facing wall transparency in cutaway mode (0-100%)
   shadows: true
   ambient_intensity: 0.5
   sunlight_intensity: 0.9
@@ -95,6 +108,20 @@ bindings:
     entity: binary_sensor.kitchen_water_leak
     kind: water-leak
 
+object_bindings:
+  dining-dishwasher:
+    entity: sensor.dishwasher_program_status
+    door_entity: binary_sensor.dishwasher_door
+    remaining_entity: sensor.dishwasher_time_remaining
+    program_entity: select.dishwasher_program
+    actions:
+      - label: Start
+        service: button.press
+        entity: button.dishwasher_start
+      - label: Stop
+        service: button.press
+        entity: button.dishwasher_stop
+
 celestial:
   sun:
     entity: sun.sun
@@ -122,11 +149,15 @@ alerts:
 
 `floorplan.source` accepts a URL to a floorplan JSON document. The file must use a supported `2.x` schema and contain rooms with layouts and connectors. Physical building measurements in `buildingDefaults` take precedence over card appearance defaults.
 
-Set `height` to change the display area height in pixels (minimum 240; default 480). Select a room from the toolbar or tap its floor in the overview to transition to a top-down room focus; use the room and saved-view picker to move between destinations or the home icon to return to the overview. Define optional named viewpoints in `camera_views`: each requires a unique `id`, display `name`, camera `position`, and `target`. Coordinates are `[floorplan x, height, floorplan y]` in the same units as the floorplan; the camera position is where the viewer looks from and target is the point it looks at. To capture coordinates for a new saved view, focus the 3D floorplan and press **C**, or select the crosshair toolbar button. The live readout shows the current camera `position` and `target`; copy those two lines into a `camera_views` entry. Press **C** again or **Escape** to hide the readout. Saved views appear in their own group in the toolbar selector. The vertically stacked, icon-based entity filters can be positioned on either side with `toolbar.position`; use `top` or `bottom` for a horizontal toolbar. Tap a filter to show or hide that type, or press and hold to isolate it; the all-types icon restores every type. Doors remain visible as part of the floorplan architecture and are not a filter. These filters only affect the visualization. For development, set `debug: true` to add a flask button to the toolbar: it cycles through all-active, all-inactive and live states for every bound entity (lights, locks, doors, covers, leak, motion, presence and environment sensors). It only changes the 3D display and never calls Home Assistant services; a second list button opens an entity tester that lists every placement in the floorplan, bound or not (unbound ones get temporary `debug.<id>` entities), with toggles for lights, doors, windows, locks and sensors and sliders for covers and environment values, driving the visuals as live states would. Panels (tester, camera coordinates, ignored elements) have a close button. Leave `debug` off in production.
+Set `height` to change the display area height in pixels (minimum 240; default 480). Select a room from the toolbar or click its floor in the overview to transition to a top-down room focus. Double-click the focused room to return to the overview. Press and hold a room for half a second to enter an eye-level room view from its center; drag to look around without moving. Use the home button in the toolbar to return to the general overview. The room and saved-view picker also moves between destinations. Define optional named viewpoints in `camera_views`: each requires a unique `id`, display `name`, camera `position`, and `target`. Coordinates are `[floorplan x, height, floorplan y]` in the same units as the floorplan; the camera position is where the viewer looks from and target is the point it looks at. To capture coordinates for a new saved view, focus the 3D floorplan and press **C**, or select the crosshair toolbar button. The live readout shows the current camera `position` and `target`; copy those two lines into a `camera_views` entry. Press **C** again or **Escape** to hide the readout. Saved views appear in their own group in the toolbar selector. The vertically stacked, icon-based entity filters can be positioned on either side with `toolbar.position`; use `top` or `bottom` for a horizontal toolbar. Tap a filter to show or hide that type, or press and hold to isolate it; the all-types icon restores every type. Doors remain visible as part of the floorplan architecture and are not a filter. These filters only affect the visualization. For development, set `debug: true` or enable **Debug tools** in the card editor to add a flask button to the toolbar: it cycles through all-active, all-inactive and live states for every bound entity (lights, locks, doors, covers, leak, motion, presence and environment sensors). It only changes the 3D display and never calls Home Assistant services; a second list button opens an entity tester that lists every placement in the floorplan, bound or not (unbound ones get temporary `debug.<id>` entities), with toggles for lights, doors, windows, locks and sensors and sliders for covers and environment values, driving the visuals as live states would. Panels (tester, camera coordinates, ignored elements) have a close button. Leave `debug` off in production.
 
 An alert's `camera-focus` effect can target either a room ID (existing behavior) or a saved camera view ID. This lets an event both highlight a room and move the camera to a useful named angle. Camera view IDs must not duplicate floorplan room IDs.
 
-The wall cutaway button fades exterior walls facing the viewer to 30% opacity, keeps exterior walls on the opposite side opaque, and fades shared walls between rooms so you can see through the interior. Long wall runs are split wherever room adjacency changes, and the rule updates as you rotate the view. The cutaway can be toggled off at any time.
+The wall cutaway button cycles camera-facing exterior and shared walls through full, percentage-height, and hidden modes; walls on the opposite side remain opaque. `appearance.wall_display` selects the initial mode (`full`, `percentage`, or `none`; default `full`). `appearance.wall_transparency` controls the transparency of those camera-facing walls (default `70%`, equivalent to the original 30%-opacity fade), and `appearance.wall_height` lowers them to a percentage of their full height measured from the room floor (default `100%`). These settings affect only walls selected by the cutaway algorithm while its fade mode is active. Long wall runs are split wherever room adjacency changes, and the rule updates as you rotate the view.
+
+`floors` accepts `all` (the default) or a non-empty list of floor IDs from the floorplan. The floor buttons can still toggle individual floors at runtime. Double-click a floor button to spread the floors apart; `floor_gap` sets that separation in floorplan units (default `2`). `default_view` selects the initial overview, room (`room:<id>`), or saved camera view (`view:<id>`). `wall_height` and `wall_transparency` configure only camera-facing walls in cutaway fade mode; `wall_thickness` overrides the thickness of all floorplan walls. The card editor also exposes the initial wall mode, appliance visibility, and debug tools.
+
+Motion and presence sensors default to showing their coverage area and a clickable physical marker. Set `sensors.display: icons` to hide the coverage areas and keep the clickable sensor markers. Clicking a marker opens the bound entity's Home Assistant more-info dialog, where its history is available.
 
 Set `appearance.style` to `standard` (default), `comic`, or `futuristic` to change the scene's visual theme. Comic uses brighter, flatter room colors and dark architectural outlines; futuristic uses dark surfaces and cyan edges. Set `appearance.line_thickness` to change outline width in pixels (default `3`, minimum `1`); it can also be adjusted in the visual card editor. Entity-state colors and interaction behavior are unchanged.
 
@@ -152,7 +183,7 @@ room_status:
       - color: "#ff5533"
 ```
 
-For a numeric entity attribute, set `attribute` to its exact attribute name (for example, `attribute: temperature`). Ranges are checked in order; `max` is inclusive, and the first matching range supplies the room tint. A final range without `max` is an optional fallback. Configure at most one `room_status` rule per room. The translucent tint preserves the room's floor appearance and works in all three visual styles; it can be combined with the existing alert effects.
+For a numeric entity attribute, set `attribute` to its exact attribute name (for example, `attribute: temperature`). Ranges are checked in order; `max` is inclusive, and the first matching range supplies the room tint. A final range without `max` is an optional fallback. Configure at most one `room_status` rule per room. The translucent tint preserves the room's floor appearance and works in all three visual styles; it can be combined with the existing alert effects. Set `temperature_overlay: true` to make numeric range tints an optional toolbar overlay, initially off; discrete `states` rules remain visible as usual. This is useful for temperature bands, for example cool/comfortable/warm floor colors, without adding extra scene lights.
 
 Optional top-level `areas` render outdoor site features as flat, unlabeled shapes; rectangles and ellipses are supported. `kind` controls the illustrative color (`garden`, `deck`, `driveway`, or `pond`), while `roofed: true` subtly darkens the color. A site-areas button appears when areas are present: it toggles their rendering and fits the overview to either the building or the complete site. Room focus remains active while changing this setting; returning to the overview uses the selected view.
 
@@ -224,7 +255,7 @@ bindings:
 
 Opening contacts interpret `on`/`open` as open and `off`/`closed` as closed. Hinged doors remain visible while closed and animate between positions over 400 ms. The opening angle, hinge, and swing direction are read from the floorplan connector's `door` settings when present. For paired connectors, settings on `connectorA` take precedence if both sides define them; settings on the other side are used when `connectorA` has none. If neither side has door settings, the renderer uses a left hinge, an 82-degree opening, and its default swing direction.
 
-Door connectors support `door.style: "pocket-sliding"` (retracts into the wall, with `visibleFraction` defaulting to 0.15), `"sliding-glass"` (one half-width glazed leaf slides over the fixed half), and `"double"` (two hinged leaves without a center bar); `slideDirection` selects `start` or `end` along the floorplan axis. For a sliding-glass leaf initially on the positive axis half, `start` slides it over the other half. Window connectors support `window.type: "tilt"` for an inward-tilting sash on its bottom hinge (`openAngle` defaults to 12 degrees), or `"sliding"` for two overlapping panes. Set `sillHeight: 0` and the desired `headHeight` for a full-height opening. Fixed windows remain the default. Bind a `binary_sensor` to the connector with `kind: door-contact` and `target` to animate an opening; `on`/`open` animates open and `off`/`closed` animates shut. Bind a `cover.*` entity using a `cover` placement (or `kind: cover` and `target`) to show and animate a roller blind using `current_position` (0 closed/down, 100 open/up).
+Door connectors support `door.style: "pocket-sliding"` (retracts into the wall, with `visibleFraction` defaulting to 0.15), `"sliding-glass"` (one half-width glazed leaf slides over the fixed half), and `"double"` (two hinged leaves without a center bar); `slideDirection` selects `start` or `end` along the floorplan axis. For a sliding-glass leaf initially on the positive axis half, `start` slides it over the other half. Window connectors support `window.type: "tilt"` for an inward-tilting sash on its bottom hinge (`openAngle` defaults to 12 degrees), or `"sliding"` for two overlapping panes. Set `sillHeight: 0` and the desired `headHeight` for a full-height opening. Fixed windows remain the default. Bind a `binary_sensor` to the connector with `kind: door-contact` and `target` to animate an opening; `on`/`open` animates open and `off`/`closed` animates shut. Its downward-pointing state cone appears for 10 seconds after a state change, with the timer renewed on another change. Use the eye button in the toolbar to keep all bound opening states visible. Bind a `cover.*` entity using a `cover` placement (or `kind: cover` and `target`) to show and animate a roller blind using `current_position` (0 closed/down, 100 open/up).
 
 The standalone preview includes a multi-measure environmental sensor with sliders for changing its readings, a tilting kitchen window, a sliding-glass patio door, and a simulated cover control. Run `npm run dev` and adjust those controls to compare the visuals before binding real entities.
 
@@ -248,7 +279,57 @@ Door and window contacts bind to a connector. For a `tilt-turn` window use two b
 
 ### Global bindings file
 
-Move the `bindings:`, `alerts:` and `room_status:` blocks, unchanged, into a JSON file (`{ "bindings": {...}, "alerts": [...], "room_status": [...] }`) and point `bindings_file` at it. Every card using that floorplan, including cards limited with `rooms`, then shares the same entity assignments. Card entries override file entries (bindings by placement ID, alerts by entity, room status by room). A missing or invalid file logs a console warning and the card carries on with its own configuration.
+Move the `bindings:`, `object_bindings:`, `alerts:` and `room_status:` blocks into a JSON file and point `bindings_file` at it. Every card using that floorplan, including cards limited with `rooms`, then shares the same entity assignments. Card entries override file entries (placement bindings by placement ID, object bindings by object ID and field, alerts by entity, room status by room). A missing or invalid file logs a console warning and the card carries on with its own configuration.
+
+Object behavior and presentation settings stay with each object in the floorplan JSON; entity IDs can be assigned later in the card editor. The Lovelace editor saves those assignments under the card's `object_bindings`; for reuse across cards, move that same section to the shared bindings JSON file. The editor offers status, appliance-door, remaining-time and program entities, plus configurable popup actions. For example:
+
+```json
+{
+  "object_bindings": {
+    "dining-dishwasher": {
+      "entity": "sensor.dishwasher_program_status",
+      "door_entity": "binary_sensor.dishwasher_door",
+      "remaining_entity": "sensor.dishwasher_time_remaining",
+      "program_entity": "select.dishwasher_program",
+      "actions": [
+        {
+          "label": "Start",
+          "service": "button.press",
+          "entity": "button.dishwasher_start"
+        },
+        {
+          "label": "Stop",
+          "service": "button.press",
+          "entity": "button.dishwasher_stop"
+        }
+      ]
+    }
+  }
+}
+```
+
+The floorplan can omit the entity IDs while retaining the behavior details:
+
+```json
+{
+  "id": "dining-dishwasher",
+  "type": "dishwasher",
+  "roomId": "kitchen",
+  "position": [3.2, 1.2],
+  "status": {
+    "activeWhen": { "states": ["running", "washing", "drying"] },
+    "remaining": { "kind": "duration", "unit": "min", "total": 120 },
+    "door": { "openWhen": ["on", "open"] }
+  },
+  "indicator": "bar"
+}
+```
+
+Clicking an object with a configured program selector or popup action opens an appliance-controls panel. Selecting a program calls `select.select_option` or `input_select.select_option`; it does not start the appliance. Action buttons call the configured `domain.service` for the configured entity only after the user presses the button. The editor supports one target entity per action; actions requiring extra service data must currently be exposed through a Home Assistant script or button entity. Objects without popup controls retain the existing behavior: clicking opens more-info for the status entity.
+
+In the floorplan JSON, define `status.activeWhen` for the appliance's running states and `status.remaining.kind` (and optional `unit`, `attribute`, and `total`) to describe its remaining-time source. The card binding supplies `remaining_entity`. Remaining-time and entity-backed total sources are optional: if Home Assistant removes one or marks it unavailable, the card omits the time/progress indicator without showing a card-wide entity error. A status entity is needed for status and progress displays, but not for popup controls. When an object has a remaining-time indicator, a transition from active to inactive shows a clickable ready badge until acknowledged; opening its configured door also acknowledges it. Set `status.confirmFinished: false` to disable this behavior, or `true` to enable it for an object without a remaining-time indicator. If the status sensor reports a distinct completion state, list it in `status.finishedWhen` so the ready badge can also be restored after a card reload or when the card was not open during completion. The pending badge is stored in this browser so it survives a card reload. The door entity defaults to `on`/`open` = open and other available states = closed; optionally set `status.door.openWhen` in the floorplan to customize open states. A configured door is drawn as a generic moving panel: the dishwasher door folds down 20 degrees to indicate it is ajar, while other object doors swing to the side. A sensor-configured dishwasher gets a lightweight hollow interior, and the dishwasher door handle moves with the panel instead of remaining on the body. The panel animates when its sensor changes state and opens its Home Assistant more-info dialog when clicked.
+
+Door/window contact bindings also get a small status pin just above the wall: green means closed, red means open, and grey means unavailable. Clicking the pin opens more-info for the bound contact. For tilt-turn windows, the pin follows the open contact when present, otherwise the tilt contact.
 
 Planned: a Home Assistant websocket command (and later an integration) to edit this file from the UI; see the TODO in `CHANGELOG.md`.
 

@@ -72,6 +72,29 @@ export const wallTop = (
 };
 
 /**
+ * Lowest floor elevation supporting a wall segment.
+ * @param rooms Rooms on the floor.
+ * @param axis 'x' for a wall running along x, 'z' for a wall running along z.
+ * @param fixed Coordinate perpendicular to the wall.
+ * @param along Coordinate along the wall segment.
+ * @returns The lowest adjacent room floor elevation, or 0 when no room touches the segment.
+ */
+export const wallBaseElevation = (
+  rooms: Room[],
+  axis: 'x' | 'z',
+  fixed: number,
+  along: number,
+): number => {
+  const bases: number[] = [];
+  for (const room of rooms) {
+    const before = axis === 'x' ? contains(room, along, fixed - EPSILON) : contains(room, fixed - EPSILON, along);
+    const after = axis === 'x' ? contains(room, along, fixed + EPSILON) : contains(room, fixed + EPSILON, along);
+    if (before || after) bases.push(elevationOf(room));
+  }
+  return bases.length ? Math.min(...bases) : 0;
+};
+
+/**
  * Top of a wall corner or junction post: the highest top of the wall pieces that meet at the point.
  * Other walls of the rooms touching the point do not count.
  * @param rooms Rooms of one floor.
@@ -101,6 +124,35 @@ export const junctionTop = (
     }
   }
   return tops.length ? Math.max(...tops) : fallback;
+};
+
+/**
+ * Lowest floor elevation supporting walls that meet at a junction.
+ * @param rooms Rooms on the floor.
+ * @param lines Wall lines with axis, fixed coordinate, and start/end positions.
+ * @param x Junction x coordinate.
+ * @param z Junction z coordinate.
+ * @returns The lowest adjoining room floor elevation, or 0 when no wall touches the point.
+ */
+export const junctionBaseElevation = (
+  rooms: Room[],
+  lines: { axis: 'x' | 'z'; fixed: number; start: number; end: number }[],
+  x: number,
+  z: number,
+): number => {
+  const bases: number[] = [];
+  for (const line of lines) {
+    const along = line.axis === 'x' ? x : z;
+    const across = line.axis === 'x' ? z : x;
+    if (Math.abs(across - line.fixed) > 0.001 || along < line.start - 0.001 || along > line.end + 0.001) continue;
+    for (const delta of [-2 * EPSILON, 2 * EPSILON]) {
+      const probe = along + delta;
+      if (probe >= line.start && probe <= line.end) {
+        bases.push(wallBaseElevation(rooms, line.axis, line.fixed, probe));
+      }
+    }
+  }
+  return bases.length ? Math.min(...bases) : 0;
 };
 
 /**

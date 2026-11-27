@@ -5,6 +5,7 @@ export type ObjectDisplay = 'shown' | 'transparent' | 'hidden' | 'active' | 'act
 export type ObjectIndicator = 'tint' | 'bar' | 'label' | 'pulse' | 'ring';
 export type RemainingKind = 'timestamp' | 'duration' | 'timer' | 'percent';
 export type ObjectState = 'inactive' | 'active' | 'unavailable';
+export type ObjectDoorState = 'open' | 'closed' | 'unavailable';
 
 export interface ObjectVisual {
   kind?: 'box' | 'primitive' | 'model' | 'outline';
@@ -22,10 +23,29 @@ export interface ObjectRemaining {
   total?: number | string;
 }
 
+export interface ObjectDoor {
+  entity?: string;
+  openWhen?: string[];
+}
+
 export interface ObjectStatus {
   entity?: string;
   activeWhen?: { states?: string[]; above?: number; below?: number };
+  confirmFinished?: boolean;
+  finishedWhen?: string[];
   remaining?: ObjectRemaining;
+  door?: ObjectDoor;
+}
+
+export interface ObjectControlAction {
+  label: string;
+  service: string;
+  entity: string;
+}
+
+export interface ObjectControls {
+  programEntity?: string;
+  actions?: ObjectControlAction[];
 }
 
 export interface ObjectTypeDef {
@@ -59,7 +79,19 @@ export interface FloorplanObject {
   display?: ObjectDisplay;
   indicator?: ObjectIndicator;
   status?: ObjectStatus;
+  controls?: ObjectControls;
 }
+
+/**
+ * Lists entity IDs used only to calculate an object's remaining-time indicator.
+ * @param objects Floorplan objects.
+ * @returns Remaining-time and entity-backed total IDs, which may be temporarily absent.
+ */
+export const optionalObjectEntityIds = (objects: ReadonlyArray<FloorplanObject>): Set<string> =>
+  new Set(objects.flatMap(object => [
+    object.status?.remaining?.entity,
+    typeof object.status?.remaining?.total === 'string' ? object.status.remaining.total : undefined,
+  ].filter((entityId): entityId is string => entityId !== undefined)));
 
 const A = 'appliance';
 const F = 'furniture';
@@ -186,6 +218,17 @@ export const deriveObjectState = (entity: EntityState | undefined, rule?: Object
     return 'active';
   }
   return INACTIVE_STATES.has(entity.state.toLowerCase()) ? 'inactive' : 'active';
+};
+
+/**
+ * Resolves an appliance door sensor to its open, closed, or unavailable presentation state.
+ * @param entity The door sensor state.
+ * @param openWhen States that represent an open door; defaults to Home Assistant's on/open states.
+ * @returns The derived door state.
+ */
+export const deriveObjectDoorState = (entity: EntityState | undefined, openWhen: string[] = ['on', 'open']): ObjectDoorState => {
+  if (!entity || UNAVAILABLE_STATES.has(entity.state.toLowerCase())) return 'unavailable';
+  return openWhen.some(state => state.toLowerCase() === entity.state.toLowerCase()) ? 'open' : 'closed';
 };
 
 const UNIT_SECONDS = { s: 1, min: 60, h: 3600 } as const;

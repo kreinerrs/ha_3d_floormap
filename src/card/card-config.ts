@@ -1,6 +1,6 @@
 import type { Binding, CameraView, CelestialConfig, CelestialConfigOverride, Config, Floorplan, RoomStatusRule, VisualStyle } from '../core/types';
 import { defaults } from '../core/config';
-import type { DisplayDefaults, ObjectCategory, ObjectDisplay } from '../core/objects';
+import type { DisplayDefaults, ObjectCategory, ObjectControlAction, ObjectDisplay } from '../core/objects';
 import type { EffectKind, EffectSpec } from '../core/effects';
 
 export type CardActionName = 'toggle' | 'more-info' | 'none';
@@ -28,17 +28,41 @@ export interface CardRoomStatusConfig {
   states?: Record<string, string>;
   ranges?: Array<{ max?: number; color: string }>;
 }
+export interface CardObjectBindingConfig {
+  entity?: string;
+  door_entity?: string;
+  remaining_entity?: string;
+  program_entity?: string;
+  actions?: ObjectControlAction[];
+}
 export interface ThreeFloorplanCardConfig {
   type: 'custom:three-floorplan-card';
   floorplan: string | { source: string };
   height?: number;
   rooms?: string[];
+  floors?: 'all' | string[];
+  floor_gap?: number;
+  default_view?: string;
   bindings_file?: string;
   debug?: boolean;
   toolbar?: { position?: 'left' | 'right' | 'top' | 'bottom' };
   camera?: Partial<Record<'allow_rotation' | 'allow_zoom' | 'allow_pan', boolean>>;
-  appearance?: { style?: VisualStyle; line_thickness?: number; shadows?: boolean; ambient_intensity?: number; sunlight_intensity?: number; max_pixel_ratio?: number };
+  appearance?: {
+    style?: VisualStyle;
+    wall_display?: 'full' | 'percentage' | 'none';
+    line_thickness?: number;
+    wall_thickness?: number;
+    wall_height?: number;
+    wall_transparency?: number;
+    shadows?: boolean;
+    ambient_intensity?: number;
+    sunlight_intensity?: number;
+    max_pixel_ratio?: number;
+  };
+  sensors?: { display?: 'coverage' | 'icons' };
+  temperature_overlay?: boolean;
   bindings?: Record<string, CardBindingConfig>;
+  object_bindings?: Record<string, CardObjectBindingConfig>;
   celestial?: {
     sun?: { entity?: string; position?: [number, number]; radius?: number };
     moon?: { entity?: string; position?: [number, number]; radius?: number };
@@ -53,10 +77,20 @@ export interface ParsedCardConfig {
   source: string;
   height?: number;
   rooms?: string[];
+  floors: 'all' | string[];
+  floorGap: number;
+  defaultView: string;
+  initialWallMode: 'off' | 'fade' | 'hide';
+  cutawayWallHeightPercent: number;
+  wallThickness?: number;
+  cutawayWallTransparency: number;
+  sensorDisplay: 'coverage' | 'icons';
+  temperatureOverlay: boolean;
   toolbarPosition: 'left' | 'right' | 'top' | 'bottom';
   debug: boolean;
   renderer: Config;
   bindings: Binding[];
+  objectBindings: Record<string, CardObjectBindingConfig>;
   celestial?: CelestialConfigOverride;
   actions: Map<string, { entityId: string; tap: CardActionName; hold: CardActionName }>;
   alerts: Array<{ entity: string; state: string; effects: EffectSpec[] }>;
@@ -84,6 +118,36 @@ export function updatePlacementBinding(
   return { ...config, bindings };
 }
 
+/** Updates one entity assignment for a floorplan object, removing empty assignments. */
+export function updateObjectBinding(
+  config: ThreeFloorplanCardConfig,
+  objectId: string,
+  field: Exclude<keyof CardObjectBindingConfig, 'actions'>,
+  entityId: string,
+): ThreeFloorplanCardConfig {
+  const objectBindings = { ...config.object_bindings };
+  const binding = { ...objectBindings[objectId] };
+  if (entityId) binding[field] = entityId;
+  else delete binding[field];
+  if (Object.values(binding).some(Boolean)) objectBindings[objectId] = binding;
+  else delete objectBindings[objectId];
+  return { ...config, object_bindings: objectBindings };
+}
+
+/** Replaces the configured actions for one floorplan object. */
+export function updateObjectActions(
+  config: ThreeFloorplanCardConfig,
+  objectId: string,
+  actions: ObjectControlAction[],
+): ThreeFloorplanCardConfig {
+  const objectBindings = { ...config.object_bindings };
+  const binding = { ...objectBindings[objectId] };
+  binding.actions = actions;
+  if (Object.values(binding).some(Boolean)) objectBindings[objectId] = binding;
+  else delete objectBindings[objectId];
+  return { ...config, object_bindings: objectBindings };
+}
+
 function actionName(value: CardAction | CardActionName | undefined, fallback: CardActionName): CardActionName {
   if (value === undefined) return fallback;
   const action = typeof value === 'string'
@@ -108,6 +172,12 @@ function numberOption(options: Record<string, unknown>, key: string, fallback: n
   if (typeof value !== 'number' || !Number.isFinite(value) || value < minimum) {
     throw new Error(`${key} must be a number greater than or equal to ${minimum}`);
   }
+  return value;
+}
+
+function percentageOption(options: Record<string, unknown>, key: string, fallback: number): number {
+  const value = numberOption(options, key, fallback);
+  if (value > 100) throw new Error(`${key} must be a percentage from 0 to 100`);
   return value;
 }
 
@@ -145,6 +215,26 @@ export function parseCardConfig(value: unknown): ParsedCardConfig {
     || roomsRaw.some(id => typeof id !== 'string' || !id))) {
     throw new Error('rooms must be a non-empty list of room IDs');
   }
+  const floorsRaw = raw.floors ?? 'all';
+  if (floorsRaw !== 'all' && (!Array.isArray(floorsRaw) || floorsRaw.length === 0
+    || floorsRaw.some(id => typeof id !== 'string' || !id))) {
+    throw new Error('floors must be all or a non-empty list of floor IDs');
+  }
+  if (Array.isArray(floorsRaw) && new Set(floorsRaw).size !== floorsRaw.length) {
+    throw new Error('floors cannot contain duplicate IDs');
+  }
+  const floorGap = numberOption(raw, 'floor_gap', 2);
+  const defaultViewValue = raw.default_view ?? 'overview';
+  if (typeof defaultViewValue !== 'string' || !defaultViewValue.trim()) {
+    throw new Error('default_view must be overview, room:<room ID>, or view:<camera view ID>');
+  }
+  const defaultView = defaultViewValue.trim();
+  const sensorsRaw = raw.sensors === undefined ? {} : record(raw.sensors, 'sensors');
+  const sensorDisplay = sensorsRaw.display ?? 'coverage';
+  if (sensorDisplay !== 'coverage' && sensorDisplay !== 'icons') {
+    throw new Error('sensors.display must be coverage or icons');
+  }
+  const temperatureOverlay = booleanOption(raw, 'temperature_overlay', false);
 
   const cameraRaw = raw.camera === undefined ? {} : record(raw.camera, 'camera');
   const toolbarRaw = raw.toolbar === undefined ? {} : record(raw.toolbar, 'toolbar');
@@ -157,6 +247,10 @@ export function parseCardConfig(value: unknown): ParsedCardConfig {
   const style = appearance.style ?? 'standard';
   if (style !== 'standard' && style !== 'comic' && style !== 'futuristic') {
     throw new Error('appearance.style must be standard, comic, or futuristic');
+  }
+  const wallDisplay = appearance.wall_display ?? 'full';
+  if (wallDisplay !== 'full' && wallDisplay !== 'percentage' && wallDisplay !== 'none') {
+    throw new Error('appearance.wall_display must be full, percentage, or none');
   }
   const camera = {
     allowRotation: booleanOption(cameraRaw, 'allow_rotation', true),
@@ -175,6 +269,11 @@ export function parseCardConfig(value: unknown): ParsedCardConfig {
     maxPixelRatio: numberOption(appearance, 'max_pixel_ratio', defaults.visuals.maxPixelRatio, Number.EPSILON),
   };
   const lineThickness = numberOption(appearance, 'line_thickness', defaults.lineThickness, 1);
+  const wallThickness = appearance.wall_thickness === undefined
+    ? undefined
+    : numberOption(appearance, 'wall_thickness', defaults.visuals.wallThickness, 0.01);
+  const wallHeightPercent = percentageOption(appearance, 'wall_height', 100);
+  const wallTransparency = percentageOption(appearance, 'wall_transparency', 70);
   const renderer: Config = {
     ...defaults,
     floorplanUrl: source,
@@ -238,6 +337,48 @@ export function parseCardConfig(value: unknown): ParsedCardConfig {
       tap: actionName(binding.tap_action as CardAction | CardActionName | undefined, fallbackTap),
       hold: actionName(binding.hold_action as CardAction | CardActionName | undefined, 'more-info'),
     });
+  }
+
+  const objectBindingsRaw = raw.object_bindings === undefined
+    ? {}
+    : record(raw.object_bindings, 'object_bindings');
+  const objectBindings: Record<string, CardObjectBindingConfig> = {};
+  for (const [objectId, entry] of Object.entries(objectBindingsRaw)) {
+    if (!objectId.trim()) throw new Error('object_bindings keys must be non-empty object IDs');
+    const binding = record(entry, `object_bindings.${objectId}`);
+    const parsed: CardObjectBindingConfig = {};
+    for (const field of ['entity', 'door_entity', 'remaining_entity', 'program_entity'] as const) {
+      const entityId = binding[field];
+      if (entityId !== undefined && (typeof entityId !== 'string' || !/^[a-z0-9_]+\.[a-z0-9_]+$/.test(entityId))) {
+        throw new Error(`object_bindings.${objectId}.${field} must be a Home Assistant entity ID`);
+      }
+      if (typeof entityId === 'string') parsed[field] = entityId;
+    }
+    if (parsed.program_entity && !['select.', 'input_select.'].some(prefix => parsed.program_entity?.startsWith(prefix))) {
+      throw new Error(`object_bindings.${objectId}.program_entity must be a select or input_select entity`);
+    }
+    if (binding.actions !== undefined) {
+      if (!Array.isArray(binding.actions)) {
+        throw new Error(`object_bindings.${objectId}.actions must be an array`);
+      }
+      parsed.actions = binding.actions.map((value, index) => {
+        const action = record(value, `object_bindings.${objectId}.actions[${index}]`);
+        if (typeof action.label !== 'string' || !action.label.trim()) {
+          throw new Error(`object_bindings.${objectId}.actions[${index}].label must be a non-empty string`);
+        }
+        if (typeof action.service !== 'string' || !/^[a-z0-9_]+\.[a-z0-9_]+$/.test(action.service)) {
+          throw new Error(`object_bindings.${objectId}.actions[${index}].service must use domain.service format`);
+        }
+        if (typeof action.entity !== 'string' || !/^[a-z0-9_]+\.[a-z0-9_]+$/.test(action.entity)) {
+          throw new Error(`object_bindings.${objectId}.actions[${index}].entity must be a Home Assistant entity ID`);
+        }
+        return { label: action.label.trim(), service: action.service, entity: action.entity };
+      });
+    }
+    if (!Object.values(parsed).some(Boolean)) {
+      throw new Error(`object_bindings.${objectId} must assign at least one entity`);
+    }
+    objectBindings[objectId] = parsed;
   }
 
   const alertsRaw = raw.alerts ?? [];
@@ -426,7 +567,31 @@ export function parseCardConfig(value: unknown): ParsedCardConfig {
     if (value) categories[category] = value;
   }
   const objects: DisplayDefaults = { all: displayOption('display'), categories };
-  return { source, height, rooms: roomsRaw as string[] | undefined, toolbarPosition, debug: booleanOption(raw, 'debug', false), renderer, bindings, celestial, actions, alerts, roomStatus, cameraViews, objects };
+  return {
+    source,
+    height,
+    rooms: roomsRaw as string[] | undefined,
+    floors: floorsRaw as 'all' | string[],
+    floorGap,
+    defaultView,
+    initialWallMode: wallDisplay === 'percentage' ? 'fade' : wallDisplay === 'none' ? 'hide' : 'off',
+    cutawayWallHeightPercent: wallHeightPercent,
+    wallThickness,
+    cutawayWallTransparency: wallTransparency,
+    sensorDisplay,
+    temperatureOverlay,
+    toolbarPosition,
+    debug: booleanOption(raw, 'debug', false),
+    renderer,
+    bindings,
+    objectBindings,
+    celestial,
+    actions,
+    alerts,
+    roomStatus,
+    cameraViews,
+    objects,
+  };
 }
 
 export function resolveCelestialConfig(
@@ -452,13 +617,14 @@ export function resolveCelestialConfig(
 /** Bindings, alerts and room status shared by every card using a floorplan. Same shape as the card options. */
 export interface GlobalBindingsFile {
   bindings?: Record<string, CardBindingConfig>;
+  object_bindings?: Record<string, CardObjectBindingConfig>;
   alerts?: CardAlertConfig[];
   room_status?: CardRoomStatusConfig[];
 }
 
 /**
  * Merges a global bindings file into a card configuration; the card wins.
- * Bindings are matched by placement ID, alerts by entity and room status by room.
+ * Bindings are matched by placement ID, object bindings by object ID, alerts by entity and room status by room.
  * @param config The raw card configuration.
  * @param file The parsed global bindings file.
  * @returns A new card configuration that includes the global entries.
@@ -471,6 +637,13 @@ export function mergeBindingsFile(config: ThreeFloorplanCardConfig, file: Global
   return {
     ...config,
     bindings: { ...file.bindings, ...config.bindings },
+    object_bindings: Object.fromEntries(
+      [...new Set([...Object.keys(file.object_bindings ?? {}), ...Object.keys(config.object_bindings ?? {})])]
+        .map(objectId => [objectId, {
+          ...file.object_bindings?.[objectId],
+          ...config.object_bindings?.[objectId],
+        }]),
+    ),
     alerts: [...(file.alerts ?? []).filter(alert => !alertEntities.has(alert.entity)), ...cardAlerts],
     room_status: [...(file.room_status ?? []).filter(status => !statusRooms.has(status.room)), ...cardStatus],
   };

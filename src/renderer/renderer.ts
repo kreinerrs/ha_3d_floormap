@@ -6,7 +6,7 @@ import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeome
 import type { Binding, CameraView, CelestialConfig, Config, EntityState, StateProvider, EntityPlacement, EnvironmentMeasure, Floorplan, FloorplanArea, Opening, RoomStatusRule } from '../core/types';
 import type { EffectSpec } from '../core/effects';
 import { outlinePolygon, roomPolygon } from '../core/outline';
-import { elevationOf, junctionTop, openingLevels, roomTop, wallTop } from '../core/elevation';
+import { elevationOf, junctionBaseElevation, junctionTop, openingLevels, roomTop, wallBaseElevation, wallTop } from '../core/elevation';
 import { classifyWallSegment, floorplanBounds, junctionPoints, resolveOpenings, splitLine, wallLines, wallSegmentOpaqueFromCameraSide } from '../core/geometry';
 import { resolveObject, statusEntityOf, type DisplayDefaults } from '../core/objects';
 import { ObjectsLayer } from './objects-layer';
@@ -15,11 +15,13 @@ import { animateDoorAngle, doorPose } from '../core/door-motion';
 import { environmentMeasureValue, environmentValue } from '../core/environment';
 import { sensorVisibilityPolygon } from '../core/presence';
 import { compassTickRotation, sunDirection, type SunPosition } from '../core/sun';
+import { clipVerticalMeshAtHeight, cutawayHeightAtPercent } from '../core/cutaway';
 
 type InteractionHandler = (target: string, held: boolean) => void;
-type RoomSelectionHandler = (roomId: string) => void;
+type RoomSelectionHandler = (roomId: string, action: 'focus' | 'overview' | 'room-mode') => void;
 export type CameraCoordinates = { position: [number, number, number]; target: [number, number, number] };
 type PointerTarget = { id: string; room: boolean };
+type RoomLookPointer = { x: number; y: number };
 type OpeningMotion = {
   pivot: THREE.Group;
   panels: THREE.Object3D[];
@@ -60,8 +62,18 @@ type CutawayWall = {
   fixed: number;
   beforeOccupied: boolean;
   afterOccupied: boolean;
+  baseOpacity: number;
+  cutawayBaseY: number;
+  cutawayTopY: number;
+  parentOffsetY: number;
   applied?: string;
   base?: { y: number; scaleY: number; minY: number; maxY: number };
+};
+type RendererAppearanceOptions = {
+  wallThickness?: number;
+  cutawayWallHeightPercent?: number;
+  cutawayWallTransparency?: number;
+  floorGap?: number;
 };
 
 export class Renderer {
@@ -78,12 +90,14 @@ export class Renderer {
   cutawayMode: 'off' | 'fade' | 'hide' = 'off';
   /** Debug option: height in metres of faded walls; undefined keeps their full height. */
   fadedWallHeight?: number;
+  private fadedWallHeightPercent = 100;
+  private cutawayWallOpacity = 0.3;
   offset = { x: 0, z: 0 };
   centres = new Map<string, THREE.Vector3>();
   roomMeshes = new Map<string, THREE.Mesh>();
   private readonly roomStatusMeshes = new Map<string, THREE.Mesh>();
   lights = new Map<string, { lamp: THREE.PointLight; bulb: THREE.Mesh }>();
-  sensors = new Map<string, { coverage: THREE.Mesh; marker: THREE.Mesh }>();
+  sensors = new Map<string, { coverage: THREE.Mesh; marker: THREE.Mesh; deviceMarker: THREE.Mesh }>();
   environmentSensors = new Map<string, EnvironmentVisual>();
   waterLeakSensors = new Map<string, WaterLeakVisual>();
   openingMotions = new Map<string, OpeningMotion>();
@@ -98,6 +112,9 @@ export class Renderer {
   private roomSelectionHandler?: RoomSelectionHandler;
   private cameraCoordinatesHandler?: (coordinates: CameraCoordinates) => void;
   private pointerStart?: { x: number; y: number; target: PointerTarget; held: boolean };
+  private lastRoomTap?: { roomId: string; time: number };
+  private roomMode?: { roomId: string; yaw: number; pitch: number };
+  private roomLookPointer?: RoomLookPointer;
   private holdTimer?: number;
   private frame = 0;
   private disposed = false;
@@ -128,6 +145,15 @@ export class Renderer {
   private readonly coverBindings = new Set<string>();
   private readonly lockTargets = new Set<string>();
   private readonly lockVisuals = new Map<string, Array<{ material: THREE.MeshBasicMaterial; shackles: THREE.Object3D[] }>>();
+  private contactBindings: Binding[] = [];
+  private readonly openingIndicators = new Map<string, {
+    targetId: string;
+    mode: 'tilt' | 'open';
+    marker: THREE.Group;
+    material: THREE.MeshStandardMaterial;
+    visibleUntil: number;
+  }>();
+  private openingStatesPinned = false;
   private readonly sunlight: THREE.DirectionalLight;
   private readonly defaultSunlightPosition = new THREE.Vector3(-12, 18, 9);
   private sunNorthDegrees = 0;
@@ -135,7 +161,14 @@ export class Renderer {
   private readonly floorGroups = new Map<string, THREE.Group>();
   private currentFloor?: string;
   private addTarget?: THREE.Object3D;
-  private openingWall?: { axis: 'x' | 'z'; fixed: number; beforeOccupied: boolean; afterOccupied: boolean };
+  private openingWall?: {
+    axis: 'x' | 'z';
+    fixed: number;
+    beforeOccupied: boolean;
+    afterOccupied: boolean;
+    cutawayBaseY: number;
+    cutawayTopY: number;
+  };
   private levels = new Map<string, number>();
   private floorOfRoom = new Map<string, string>();
   private floorOfConnector = new Map<string, string>();
@@ -185,6 +218,29 @@ export class Renderer {
   /** Home Assistant entity behind an object (for its more-info dialog). */
   objectEntity(objectId: string): string | undefined {
     return this.objectsLayer.entityOf(objectId);
+  }
+
+  objectDoorEntity(objectId: string): string | undefined {
+    return this.objectsLayer.doorEntityOf(objectId);
+  }
+
+  acknowledgeObject(objectId: string): boolean {
+    return this.objectsLayer.acknowledgeObject(objectId);
+  }
+
+  get openingIndicatorCount(): number {
+    return this.openingIndicators.size;
+  }
+
+  setOpeningStatesPinned(pinned: boolean): void {
+    this.openingStatesPinned = pinned;
+    this.updateOpeningIndicatorVisibility(Date.now());
+  }
+
+  private updateOpeningIndicatorVisibility(now: number): void {
+    for (const indicator of this.openingIndicators.values()) {
+      indicator.marker.visible = this.openingStatesPinned || now < indicator.visibleUntil;
+    }
   }
 
   get objectCount(): number {
@@ -239,6 +295,8 @@ export class Renderer {
     const centre = this.centres.get(roomId);
     const room = this.currentRooms.get(roomId);
     if (!centre || !room) return;
+    this.roomMode = undefined;
+    this.roomLookPointer = undefined;
     this.controls.enabled = false;
     this.focusRoomId = roomId;
     this.focusCameraViewId = undefined;
@@ -257,9 +315,35 @@ export class Renderer {
     });
   }
 
+  enterRoomMode(roomId: string): void {
+    const centre = this.centres.get(roomId);
+    const room = this.currentRooms.get(roomId);
+    if (!centre || !room) return;
+    this.roomMode = { roomId, yaw: 0, pitch: 0 };
+    this.focusRoomId = roomId;
+    this.focusCameraViewId = undefined;
+    this.controls.enabled = false;
+    const floorId = this.floorOfRoom.get(roomId);
+    const floorOffset = floorId ? this.floorGroups.get(floorId)?.position.y ?? 0 : 0;
+    const position = new THREE.Vector3(
+      centre.x,
+      floorOffset + elevationOf(room) + this.floorSurfaceHeight + 1.6,
+      centre.z,
+    );
+    this.transitionCamera(position, position.clone().add(new THREE.Vector3(0, 0, -1)));
+    this.roomMeshes.forEach((mesh, id) => {
+      const material = mesh.material as THREE.MeshStandardMaterial;
+      material.color.set(id === roomId ? 0xffffff : 0x3a4650);
+      material.emissive.set(id === roomId ? 0x080808 : 0);
+    });
+  }
+
   focusCameraView(viewId: string): void {
     const view = this.cameraViews.get(viewId);
     if (!view) return;
+    this.roomMode = undefined;
+    this.roomLookPointer = undefined;
+    this.lastRoomTap = undefined;
     this.focusRoomId = undefined;
     this.focusCameraViewId = viewId;
     this.controls.enabled = false;
@@ -275,6 +359,9 @@ export class Renderer {
   }
 
   showOverview(): void {
+    this.roomMode = undefined;
+    this.roomLookPointer = undefined;
+    this.lastRoomTap = undefined;
     this.focusRoomId = undefined;
     this.focusCameraViewId = undefined;
     this.controls.enabled = false;
@@ -323,6 +410,12 @@ export class Renderer {
     this.updateCutawayWalls(true);
   }
 
+  setFadedWallHeightPercent(percent: number): void {
+    this.fadedWallHeightPercent = percent;
+    this.lastCutawayUpdate = 0;
+    this.updateCutawayWalls(true);
+  }
+
   setCutawayEnabled(enabled: boolean): void {
     this.setCutawayMode(enabled ? 'fade' : 'off');
   }
@@ -346,6 +439,10 @@ export class Renderer {
     }
   }
 
+  setSensorDisplay(display: 'coverage' | 'icons'): void {
+    this.sensors.forEach(sensor => { sensor.coverage.visible = display === 'coverage'; });
+  }
+
   private addToFloor(...objects: THREE.Object3D[]): void {
     (this.addTarget ?? (this.currentFloor ? this.floorGroups.get(this.currentFloor) ?? this.root : this.root)).add(...objects);
   }
@@ -363,14 +460,14 @@ export class Renderer {
   }
 
   private floorGapExpanded = false;
-  private static readonly floorGap = 2;
+  private floorGapDistance = 2;
 
   /** Spreads the floors apart vertically (or returns them to their normal spacing). */
   setFloorGapExpanded(expanded: boolean): void {
     this.floorGapExpanded = expanded;
     this.floorInfo.forEach((info, index) => {
       const group = this.floorGroups.get(info.id);
-      if (group) group.position.y = info.elevation + (expanded ? index * Renderer.floorGap : 0);
+      if (group) group.position.y = info.elevation + (expanded ? index * this.floorGapDistance : 0);
     });
   }
 
@@ -424,7 +521,7 @@ export class Renderer {
     this.camera.lookAt(this.controls.target);
     if (raw >= 1) {
       this.cameraTransition = undefined;
-      this.controls.enabled = true;
+      this.controls.enabled = !this.roomMode;
       this.controls.update();
     }
   }
@@ -514,16 +611,24 @@ export class Renderer {
     celestial?: CelestialConfig,
     roomStatus: RoomStatusRule[] = [],
     cameraViews: CameraView[] = [],
+    appearance: RendererAppearanceOptions = {},
   ): void {
     if (floorplan.northDegrees !== undefined && !Number.isFinite(floorplan.northDegrees)) {
       throw new Error('Floorplan northDegrees must be a finite compass bearing');
     }
     this.sunNorthDegrees = floorplan.northDegrees ?? 0;
     const visuals = { ...this.cfg.visuals, ...floorplan.buildingDefaults };
+    if (appearance.wallThickness !== undefined) visuals.wallThickness = appearance.wallThickness;
+    this.fadedWallHeightPercent = appearance.cutawayWallHeightPercent ?? 100;
+    this.cutawayWallOpacity = 1 - (appearance.cutawayWallTransparency ?? 70) / 100;
+    this.floorGapDistance = appearance.floorGap ?? 2;
     const floorVisuals = visuals;
     this.coverBindings.clear();
     this.lockTargets.clear();
     this.lockVisuals.clear();
+    this.openingIndicators.clear();
+    this.openingStatesPinned = false;
+    this.contactBindings = bindings.filter(binding => binding.kind === 'door-contact' && binding.targetId);
     bindings.filter(binding => binding.kind === 'lock' && binding.targetId)
       .forEach(binding => this.lockTargets.add(binding.targetId!));
     bindings.filter(binding => binding.kind === 'cover' && binding.targetId)
@@ -551,8 +656,14 @@ export class Renderer {
       : this.cfg.style === 'futuristic'
         ? [0x15344a, 0x182c48, 0x1b3550, 0x203149, 0x153d4a]
         : [0x8e7a53, 0x527f88, 0x746a99, 0x806b5f, 0x496641];
+    const wallOpacity = 1;
+    const wallMaterialOptions = {
+      transparent: wallOpacity < 1,
+      opacity: wallOpacity,
+      depthWrite: wallOpacity === 1,
+    };
     const wallMaterial = this.cfg.style === 'comic'
-      ? new THREE.MeshStandardMaterial({ color: 0xf5e6c8, roughness: 0.9, flatShading: true })
+      ? new THREE.MeshStandardMaterial({ color: 0xf5e6c8, roughness: 0.9, flatShading: true, ...wallMaterialOptions })
       : this.cfg.style === 'futuristic'
         ? new THREE.MeshStandardMaterial({
           color: 0x18283b,
@@ -561,8 +672,9 @@ export class Renderer {
           roughness: 0.48,
           metalness: 0.25,
           flatShading: true,
+          ...wallMaterialOptions,
         })
-        : new THREE.MeshStandardMaterial({ color: 0xb7b6ae, roughness: 0.82 });
+        : new THREE.MeshStandardMaterial({ color: 0xb7b6ae, roughness: 0.82, ...wallMaterialOptions });
     this.cutawayWalls.length = 0;
     this.levels = new Map([
       ...floorplan.rooms.map(room => [room.id, elevationOf(room)] as const),
@@ -709,14 +821,19 @@ export class Renderer {
             const length = part.end - part.start;
             const middle = (part.start + part.end) / 2;
             const top = wallTop(floorRooms, floors, line.axis, line.fixed, middle, visuals.wallHeight);
+            const cutawayBaseY = this.floorSurfaceHeight + wallBaseElevation(floorRooms, line.axis, line.fixed, middle);
+            if (top <= cutawayBaseY) continue;
             const wall = line.axis === 'x'
-              ? this.box(length, top, visuals.wallThickness, wallMaterial, middle - this.offset.x, top / 2, line.fixed - this.offset.z)
-              : this.box(visuals.wallThickness, top, length, wallMaterial, line.fixed - this.offset.x, top / 2, middle - this.offset.z);
-            this.addCutawayWall(wall, line.axis, line.fixed, part.beforeOccupied, part.afterOccupied);
+              ? this.box(length, top - cutawayBaseY, visuals.wallThickness, wallMaterial, middle - this.offset.x, (top + cutawayBaseY) / 2, line.fixed - this.offset.z)
+              : this.box(visuals.wallThickness, top - cutawayBaseY, length, wallMaterial, line.fixed - this.offset.x, (top + cutawayBaseY) / 2, middle - this.offset.z);
+            this.addCutawayWall(wall, line.axis, line.fixed, part.beforeOccupied, part.afterOccupied, cutawayBaseY, top);
           }
         }
         cuts.forEach(cut => {
-          const { base, height } = openingLevels(floorRooms, cut.o, floors, visuals.wallHeight);
+          const levels = openingLevels(floorRooms, cut.o, floors, visuals.wallHeight);
+          const base = levels.base + this.floorSurfaceHeight;
+          const openingTop = levels.base + levels.height;
+          const height = Math.max(0.1, openingTop - base);
           const part = classifyWallSegment(floorplate, cut.o.axis, cut.o.fixed, cut.a, cut.b)
             .find(item => cut.o.centre >= item.start && cut.o.centre <= item.end);
           this.openingWall = {
@@ -724,6 +841,9 @@ export class Renderer {
             fixed: cut.o.fixed,
             beforeOccupied: part?.beforeOccupied ?? false,
             afterOccupied: part?.afterOccupied ?? false,
+            cutawayBaseY: this.floorSurfaceHeight
+              + wallBaseElevation(floorRooms, cut.o.axis, cut.o.fixed, cut.o.centre),
+            cutawayTopY: wallTop(floorRooms, floors, cut.o.axis, cut.o.fixed, cut.o.centre, visuals.wallHeight),
           };
           this.opening(cut.o, { ...visuals, wallHeight: height }, wallMaterial, base);
           this.openingWall = undefined;
@@ -731,16 +851,18 @@ export class Renderer {
       }
       junctionPoints(lines).forEach(point => {
         const postTop = junctionTop(floorRooms, floors, lines, point.x, point.z, visuals.wallHeight);
+        const postBaseY = this.floorSurfaceHeight + junctionBaseElevation(floorRooms, lines, point.x, point.z);
+        if (postTop <= postBaseY) return;
         const post = this.box(
           visuals.wallThickness,
-          postTop,
+          postTop - postBaseY,
           visuals.wallThickness,
           wallMaterial,
           point.x - this.offset.x,
-          postTop / 2,
+          (postTop + postBaseY) / 2,
           point.z - this.offset.z,
         );
-        this.addCutawayWall(post);
+        this.addCutawayWall(post, undefined, 0, false, false, postBaseY, postTop);
       });
 
     }
@@ -882,12 +1004,23 @@ export class Renderer {
         new THREE.MeshStandardMaterial({ color: 0xff7043, emissive: 0x431000 }),
       );
       marker.visible = false;
+      marker.userData.interactionTarget = binding.ref;
+      const deviceMarker = new THREE.Mesh(
+        new THREE.SphereGeometry(0.15, 16, 12),
+        new THREE.MeshStandardMaterial({ color: binding.kind === 'motion-sensor' ? 0x55d6a5 : 0x82aaff, emissive: 0x102c3a }),
+      );
+      deviceMarker.position.set(
+        placement.position[0] - this.offset.x,
+        this.floorSurfaceHeight + 0.14,
+        placement.position[1] - this.offset.z,
+      );
+      deviceMarker.userData.interactionTarget = binding.ref;
       const group = new THREE.Group();
       group.position.y = this.levelOf(placement);
-      group.add(coverage, marker);
+      group.add(coverage, deviceMarker, marker);
       this.addToFloor(group);
       this.registerEntityGroup(binding.kind, group);
-      this.sensors.set(binding.ref, { coverage, marker });
+      this.sensors.set(binding.ref, { coverage, marker, deviceMarker });
     }
 
     this.currentFloor = undefined;
@@ -901,18 +1034,25 @@ export class Renderer {
 
   private addCutawayWall(
     mesh: THREE.Mesh,
-    axis?: 'x' | 'z',
-    fixed = 0,
-    beforeOccupied = false,
-    afterOccupied = false,
+    axis: 'x' | 'z' | undefined,
+    fixed: number,
+    beforeOccupied: boolean,
+    afterOccupied: boolean,
+    cutawayBaseY: number,
+    cutawayTopY: number,
   ): void {
     const material = (mesh.material as THREE.Material).clone();
     mesh.material = material;
     this.addToFloor(mesh);
+    const parentOffsetY = this.floorGroupOffsetY(mesh);
     const edgeMaterial = this.addStyleEdges(mesh);
     this.cutawayWalls.push({
       mesh,
       material,
+      baseOpacity: material.opacity,
+      cutawayBaseY,
+      cutawayTopY,
+      parentOffsetY,
       edgeMaterial,
       edgeOpacity: edgeMaterial?.opacity,
       edgeTransparent: edgeMaterial?.transparent,
@@ -956,9 +1096,14 @@ export class Renderer {
     // Wall pieces above doors and windows and below windows fade with the rest of the wall.
     mesh.material = (mesh.material as THREE.Material).clone();
     this.addToFloor(mesh);
+    const parentOffsetY = this.floorGroupOffsetY(mesh);
     this.cutawayWalls.push({
       mesh,
       material: mesh.material as THREE.Material,
+      baseOpacity: (mesh.material as THREE.Material).opacity,
+      cutawayBaseY: wall.cutawayBaseY,
+      cutawayTopY: wall.cutawayTopY,
+      parentOffsetY,
       ...this.edgeInfo(this.addStyleEdges(mesh)),
       axis: wall.axis,
       fixed: wall.fixed,
@@ -969,6 +1114,15 @@ export class Renderer {
 
   private edgeInfo(edgeMaterial?: LineMaterial) {
     return { edgeMaterial, edgeOpacity: edgeMaterial?.opacity, edgeTransparent: edgeMaterial?.transparent };
+  }
+
+  private floorGroupOffsetY(mesh: THREE.Object3D): number {
+    const floorGroup = this.currentFloor ? this.floorGroups.get(this.currentFloor) : undefined;
+    let offsetY = 0;
+    for (let parent = mesh.parent; parent && parent !== floorGroup && parent !== this.root; parent = parent.parent) {
+      offsetY += parent.position.y;
+    }
+    return offsetY;
   }
 
   private updateCutawayWalls(force = false): void {
@@ -989,7 +1143,10 @@ export class Renderer {
           cameraZ,
         ));
       const hidden = faded && this.cutawayMode === 'hide';
-      const height = faded && this.cutawayMode === 'fade' ? this.fadedWallHeight : undefined;
+      const height = faded && this.cutawayMode === 'fade'
+        ? this.fadedWallHeight
+          ?? cutawayHeightAtPercent(wall.cutawayBaseY, wall.cutawayTopY, this.fadedWallHeightPercent)
+        : undefined;
       const key = `${faded}|${hidden}|${height ?? ''}`;
       if (wall.applied === key) continue;
       wall.applied = key;
@@ -1004,20 +1161,17 @@ export class Renderer {
       let y = base.y;
       let cut = false;
       if (height !== undefined) {
-        const bottom = base.y + base.minY * base.scaleY;
-        const top = base.y + base.maxY * base.scaleY;
-        if (bottom >= height) cut = true;
-        else if (top > height) {
-          scale = base.scaleY * (height - bottom) / (top - bottom);
-          y = base.y + base.minY * (base.scaleY - scale);
-        }
+        const clipped = clipVerticalMeshAtHeight(base, wall.parentOffsetY, wall.cutawayBaseY, height);
+        scale = clipped.scaleY;
+        y = clipped.y;
+        cut = clipped.clipped;
       }
       wall.mesh.scale.y = scale;
       wall.mesh.position.y = y;
       wall.mesh.visible = !hidden && !cut;
-      wall.material.transparent = faded;
-      wall.material.opacity = faded ? 0.3 : 1;
-      wall.material.depthWrite = !faded;
+      wall.material.transparent = faded || wall.baseOpacity < 1;
+      wall.material.opacity = faded ? this.cutawayWallOpacity : wall.baseOpacity;
+      wall.material.depthWrite = !faded && wall.baseOpacity === 1;
       wall.mesh.castShadow = !faded;
       wall.material.needsUpdate = true;
       if (wall.edgeMaterial) {
@@ -1366,24 +1520,56 @@ export class Renderer {
   private opening(opening: Opening, visuals: Config['visuals'], wallMaterial: THREE.Material, base = 0): void {
     if (base <= 0) {
       this.buildOpening(opening, visuals, wallMaterial);
-      return;
+    } else {
+      // Everything of the opening is built relative to its sill level; the wall below is filled solid.
+      const group = new THREE.Group();
+      group.position.y = base;
+      this.addToFloor(group);
+      const previous = this.addTarget;
+      this.addTarget = group;
+      try {
+        this.buildOpening(opening, visuals, wallMaterial);
+      } finally {
+        this.addTarget = previous;
+      }
+      const x = (opening.axis === 'x' ? opening.centre : opening.fixed) - this.offset.x;
+      const z = (opening.axis === 'x' ? opening.fixed : opening.centre) - this.offset.z;
+      this.addOpeningWallSection(opening.axis === 'x'
+        ? this.box(opening.width, base, visuals.wallThickness, wallMaterial, x, base / 2, z)
+        : this.box(visuals.wallThickness, base, opening.width, wallMaterial, x, base / 2, z));
     }
-    // Everything of the opening is built relative to its sill level; the wall below is filled solid.
-    const group = new THREE.Group();
-    group.position.y = base;
-    this.addToFloor(group);
-    const previous = this.addTarget;
-    this.addTarget = group;
-    try {
-      this.buildOpening(opening, visuals, wallMaterial);
-    } finally {
-      this.addTarget = previous;
-    }
+    this.buildOpeningIndicator(opening, visuals, base);
+  }
+
+  private buildOpeningIndicator(opening: Opening, visuals: Config['visuals'], base: number): void {
+    const targetIds = opening.id.split('--');
+    const contact = this.contactBindings
+      .filter(binding => binding.targetId && targetIds.includes(binding.targetId))
+      .sort((left, right) => Number(left.mode === 'tilt') - Number(right.mode === 'tilt'))[0];
+    if (!contact?.targetId) return;
     const x = (opening.axis === 'x' ? opening.centre : opening.fixed) - this.offset.x;
     const z = (opening.axis === 'x' ? opening.fixed : opening.centre) - this.offset.z;
-    this.addOpeningWallSection(opening.axis === 'x'
-      ? this.box(opening.width, base, visuals.wallThickness, wallMaterial, x, base / 2, z)
-      : this.box(visuals.wallThickness, base, opening.width, wallMaterial, x, base / 2, z));
+    const material = new THREE.MeshStandardMaterial({
+      color: 0x777777,
+      emissive: 0x333333,
+      emissiveIntensity: 0.9,
+      roughness: 0.3,
+    });
+    const marker = new THREE.Group();
+    marker.position.set(x, base + visuals.wallHeight + 0.15, z);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.24, 16), material);
+    cone.rotation.z = Math.PI;
+    cone.userData.interactionTarget = contact.ref;
+    marker.add(cone);
+    marker.visible = false;
+    this.addToFloor(marker);
+    this.openingIndicators.set(opening.id, {
+      targetId: contact.targetId,
+      mode: contact.mode ?? 'open',
+      marker,
+      material,
+      visibleUntil: 0,
+    });
   }
 
   private buildOpening(opening: Opening, visuals: Config['visuals'], wallMaterial: THREE.Material): void {
@@ -1877,7 +2063,12 @@ export class Renderer {
     }
   }
 
-  updateDoor(id: string, state: { open: boolean; available?: boolean }, mode?: 'tilt' | 'open'): void {
+  updateDoor(
+    id: string,
+    state: { open: boolean; available?: boolean },
+    mode?: 'tilt' | 'open',
+    stateChanged = false,
+  ): void {
     const value = state.open ? 1 : 0;
     if (this.hasTilt(id)) {
       const window = this.windowStates.get(id) ?? { tilt: 0, open: 0 };
@@ -1889,6 +2080,14 @@ export class Renderer {
     } else {
       this.animateOpeningTo(id, value);
     }
+    for (const indicator of this.openingIndicators.values()) {
+      if (indicator.targetId !== id || indicator.mode !== (mode ?? 'open')) continue;
+      const color = state.available === false ? 0x777777 : state.open ? 0xf04444 : 0x35c46a;
+      indicator.material.color.setHex(color);
+      indicator.material.emissive.setHex(color);
+      if (stateChanged) indicator.visibleUntil = Date.now() + 10_000;
+    }
+    this.updateOpeningIndicatorVisibility(Date.now());
     for (const [key, motion] of this.openingMotions) {
       if (key === id || key.includes(id)) {
         if (motion.doorLeaf) {
@@ -2013,9 +2212,21 @@ export class Renderer {
 
   private onPointerDown = (event: PointerEvent): void => {
     const target = this.targetAt(event);
+    if (this.roomMode) {
+      event.preventDefault();
+      this.roomLookPointer = { x: event.clientX, y: event.clientY };
+      this.gl.domElement.setPointerCapture(event.pointerId);
+    }
     if (!target) return;
     this.pointerStart = { x: event.clientX, y: event.clientY, target, held: false };
-    if (target.room) return;
+    if (target.room) {
+      this.holdTimer = window.setTimeout(() => {
+        if (!this.pointerStart) return;
+        this.pointerStart.held = true;
+        this.roomSelectionHandler?.(target.id, 'room-mode');
+      }, 500);
+      return;
+    }
     this.holdTimer = window.setTimeout(() => {
       if (!this.pointerStart) return;
       this.pointerStart.held = true;
@@ -2024,25 +2235,60 @@ export class Renderer {
   };
 
   private onPointerMove = (event: PointerEvent): void => {
-    if (!this.pointerStart) return;
-    if (Math.hypot(event.clientX - this.pointerStart.x, event.clientY - this.pointerStart.y) > 8) {
+    if (this.roomLookPointer && this.roomMode) {
+      const deltaX = event.clientX - this.roomLookPointer.x;
+      const deltaY = event.clientY - this.roomLookPointer.y;
+      this.roomLookPointer = { x: event.clientX, y: event.clientY };
+      this.roomMode.yaw -= deltaX * 0.005;
+      this.roomMode.pitch = THREE.MathUtils.clamp(this.roomMode.pitch + deltaY * 0.005, -0.75, 0.75);
+      const horizontal = Math.cos(this.roomMode.pitch);
+      this.controls.target.copy(this.camera.position).add(new THREE.Vector3(
+        Math.sin(this.roomMode.yaw) * horizontal,
+        Math.sin(this.roomMode.pitch),
+        -Math.cos(this.roomMode.yaw) * horizontal,
+      ));
+      this.camera.lookAt(this.controls.target);
+    }
+    if (this.pointerStart
+      && Math.hypot(event.clientX - this.pointerStart.x, event.clientY - this.pointerStart.y) > 8) {
       this.clearPointer();
     }
   };
 
   private onPointerUp = (event: PointerEvent): void => {
     const start = this.pointerStart;
+    this.roomLookPointer = undefined;
+    if (this.gl.domElement.hasPointerCapture(event.pointerId)) {
+      this.gl.domElement.releasePointerCapture(event.pointerId);
+    }
     if (!start) return;
     const moved = Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8;
     const end = this.targetAt(event);
     if (!start.held && !moved && end?.id === start.target.id && end.room === start.target.room) {
-      if (start.target.room) this.roomSelectionHandler?.(start.target.id);
+      if (start.target.room) {
+        const now = Date.now();
+        const isDoubleTap = this.lastRoomTap?.roomId === start.target.id && now - this.lastRoomTap.time < 350;
+        const isFocusedRoom = this.focusRoomId === start.target.id;
+        if (isDoubleTap && isFocusedRoom) {
+          this.roomSelectionHandler?.(start.target.id, 'overview');
+          this.lastRoomTap = undefined;
+        } else {
+          this.roomSelectionHandler?.(start.target.id, 'focus');
+          this.lastRoomTap = { roomId: start.target.id, time: now };
+        }
+      }
       else this.interactionHandler?.(start.target.id, false);
     }
     this.clearPointer();
   };
 
-  private onPointerCancel = (): void => this.clearPointer();
+  private onPointerCancel = (event: PointerEvent): void => {
+    this.roomLookPointer = undefined;
+    if (this.gl.domElement.hasPointerCapture(event.pointerId)) {
+      this.gl.domElement.releasePointerCapture(event.pointerId);
+    }
+    this.clearPointer();
+  };
 
   private clearPointer(): void {
     if (this.holdTimer !== undefined) window.clearTimeout(this.holdTimer);
@@ -2098,6 +2344,7 @@ export class Renderer {
     this.frame = window.requestAnimationFrame(this.loop);
     this.animateDoors(performance.now());
     this.animateCamera(performance.now());
+    this.updateOpeningIndicatorVisibility(Date.now());
     this.objectsLayer.tick(Date.now());
     this.applyEffects();
     this.controls.update();
