@@ -1,0 +1,16 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up shared bindings",
+        "description": "Create Home Assistant storage for Three Floorplan Card shared bindings."
+      }
+    },
+    "abort": {
+      "already_configured": {
+        "title": "Already configured",
+        "description": "The shared bindings integration is already configured."
+      }
+    }
+  }
+}

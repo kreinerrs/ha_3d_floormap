@@ -1,0 +1,12 @@
+{
+  "domain": "ha_3d_floormap",
+  "name": "Three Floorplan Card Shared Bindings",
+  "codeowners": ["@kreinerrs"],
+  "config_flow": true,
+  "dependencies": ["websocket_api"],
+  "documentation": "https://github.com/kreinerrs/ha_3d_floormap",
+  "integration_type": "service",
+  "iot_class": "local_push",
+  "requirements": [],
+  "version": "0.1.0"
+}

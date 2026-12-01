@@ -1,3 +1,6 @@
 node_modules/
 dist-standalone/
+playwright-report/
+test-results/
+__pycache__/
 .DS_Store

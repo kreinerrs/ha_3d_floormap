@@ -1,6 +1,7 @@
 import type { EntityPlacement, Binding } from '../core/types';
 import type { FloorplanObject } from '../core/objects';
-import { updateObjectActions, updateObjectBinding, updatePlacementBinding, type CardObjectBindingConfig, type ThreeFloorplanCardConfig } from './card-config';
+import { diagnoseFloorplan, type FloorplanDiagnostic } from './floorplan-diagnostics';
+import { mergeCardPlacementBindings, updateObjectActions, updateObjectBinding, updatePlacementBinding, type CardObjectBindingConfig, type GlobalBindingsFile, type ThreeFloorplanCardConfig } from './card-config';
 import type { HomeAssistant } from '../adapters/home-assistant-adapter';
 
 type EntityPicker = HTMLElement & {
@@ -55,6 +56,8 @@ export class ThreeFloorplanCardEditor extends HTMLElement {
   private config?: ThreeFloorplanCardConfig;
   private configuredSource?: string;
   private loadedSource?: string;
+  private loadedFloorplanValue?: unknown;
+  private diagnosticsLoadError?: string;
   private loadedPlacements?: EntityPlacement[];
   private loadedObjects?: FloorplanObject[];
   private availableFloors: Array<{ id: string; name: string }> = [];
@@ -62,6 +65,8 @@ export class ThreeFloorplanCardEditor extends HTMLElement {
   private loadGeneration = 0;
   private readonly expandedGroups = new Set<EntityPlacement['type']>();
   private readonly root: ShadowRoot;
+  private sharedBindingsRevision?: number;
+  private sharedBindingsData?: GlobalBindingsFile;
 
   constructor() {
     super();
@@ -89,6 +94,8 @@ export class ThreeFloorplanCardEditor extends HTMLElement {
     if (source !== this.configuredSource) {
       this.configuredSource = source;
       this.loadedSource = undefined;
+      this.loadedFloorplanValue = undefined;
+      this.diagnosticsLoadError = undefined;
       this.loadedPlacements = undefined;
       this.loadedObjects = undefined;
       this.availableFloors = [];
@@ -98,6 +105,8 @@ export class ThreeFloorplanCardEditor extends HTMLElement {
       void this.loadPlacements(source);
     } else if (this.loadedSource === this.configuredSource && this.loadedPlacements) {
       this.renderPlacements(this.loadedPlacements, this.loadedObjects ?? []);
+    } else if (this.diagnosticsLoadError) {
+      this.renderDiagnostics();
     }
   }
 
@@ -125,6 +134,24 @@ export class ThreeFloorplanCardEditor extends HTMLElement {
         .detail, .hint { color: var(--secondary-text-color); font-size: 0.9em; }
         .message { margin: 12px 0; color: var(--secondary-text-color); }
         .error { color: var(--error-color, #b3261e); }
+        textarea { box-sizing: border-box; width: 100%; min-height: 240px; padding: 10px;
+          border: 1px solid var(--divider-color); border-radius: 4px;
+          background: var(--input-fill-color, var(--card-background-color)); color: inherit;
+          font: 13px/1.5 monospace; }
+        .shared-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+        .shared-actions button { min-height: 36px; padding: 6px 12px; cursor: pointer; }
+        .shared-placement-editor { margin: 16px 0; }
+        .shared-placement-editor h4 { margin: 0 0 8px; }
+        .shared-placement-list details { margin: 8px 0; border: 1px solid var(--divider-color); border-radius: 6px; }
+        .shared-placement-list .group-content { padding: 0 12px 8px; }
+        .shared-import { min-height: 36px; padding: 6px 12px; cursor: pointer; }
+        .diagnostics { margin: 12px 0 20px; }
+        .diagnostics-summary { color: var(--secondary-text-color); font-weight: 400; }
+        .diagnostic-list { display: grid; gap: 6px; padding: 0 12px 12px; }
+        .diagnostic { margin: 0; }
+        .diagnostic[data-severity="error"] { color: var(--error-color, #b3261e); }
+        .diagnostic[data-severity="warning"] { color: var(--warning-color, #8a5700); }
+        .diagnostic[data-severity="info"] { color: var(--secondary-text-color); }
         @media (max-width: 520px) { .placement { grid-template-columns: 1fr; gap: 4px; } }
       </style>
       <label class="field">
@@ -198,8 +225,38 @@ export class ThreeFloorplanCardEditor extends HTMLElement {
         <span>Floorplan JSON URL</span>
         <input class="source" type="text" placeholder="/local/floorplans/home.json">
       </label>
+      <label class="field">
+        <span>Use Home Assistant shared bindings storage</span>
+        <input class="bindings-store" type="checkbox">
+      </label>
+      <details class="shared-editor">
+        <summary>Edit shared bindings in Home Assistant storage</summary>
+        <p class="hint">Requires the companion integration. Changes are shared by cards using this storage; reload those cards to apply updates.</p>
+        <div class="shared-actions">
+          <button class="shared-load" type="button">Load from Home Assistant</button>
+          <button class="shared-save" type="button">Save to Home Assistant</button>
+          <button class="shared-export" type="button">Download JSON backup</button>
+        </div>
+        <p class="shared-message message" role="status">Load shared bindings to edit them here.</p>
+        <div class="shared-placement-editor">
+          <h4>Placement bindings</h4>
+          <p class="hint">Choose entities for this floorplan. Changes update the shared JSON below; save to publish them.</p>
+          <button class="shared-import" type="button">Import card-level placement bindings</button>
+          <div class="shared-placement-list"></div>
+        </div>
+        <label class="field">
+          <span>Advanced shared JSON</span>
+          <textarea class="shared-json" spellcheck="false" aria-label="Shared bindings JSON"></textarea>
+        </label>
+      </details>
       <p class="hint">Choose a Home Assistant entity for each placement. Assignments use stable placement IDs, so they remain linked when a placement moves.</p>
       <div class="message" role="status">Enter a floorplan URL to load its entity placements.</div>
+      <details class="diagnostics" open>
+        <summary>Floorplan diagnostics <span class="diagnostics-summary">Waiting for floorplan</span></summary>
+        <div class="diagnostic-list" aria-live="polite">
+          <p class="hint">Diagnostics run automatically after the floorplan loads.</p>
+        </div>
+      </details>
       <div class="placements"></div>`;
 
     const sourceInput = this.root.querySelector<HTMLInputElement>('.source')!;
@@ -335,6 +392,28 @@ export class ThreeFloorplanCardEditor extends HTMLElement {
     debugEnabledInput.addEventListener('change', () => {
       if (this.config) this.dispatchConfig({ ...this.config, debug: debugEnabledInput.checked });
     });
+    const bindingsStoreInput = this.root.querySelector<HTMLInputElement>('.bindings-store')!;
+    bindingsStoreInput.checked = this.config?.bindings_store ?? false;
+    bindingsStoreInput.addEventListener('change', () => {
+      if (!this.config) return;
+      const next = { ...this.config, bindings_store: bindingsStoreInput.checked };
+      if (bindingsStoreInput.checked) delete next.bindings_file;
+      this.dispatchConfig(next);
+    });
+    this.root.querySelector<HTMLButtonElement>('.shared-load')!
+      .addEventListener('click', () => { void this.loadSharedBindings(); });
+    this.root.querySelector<HTMLButtonElement>('.shared-save')!
+      .addEventListener('click', () => { void this.saveSharedBindings(); });
+    this.root.querySelector<HTMLButtonElement>('.shared-export')!
+      .addEventListener('click', () => this.downloadSharedBindings());
+    this.root.querySelector<HTMLButtonElement>('.shared-import')!
+      .addEventListener('click', () => this.importCardPlacementBindings());
+    this.root.querySelector<HTMLTextAreaElement>('.shared-json')!
+      .addEventListener('change', () => {
+        if (this.syncSharedBindingsFromJson()) {
+          this.setSharedMessage('Placement fields updated from JSON. Save to persist changes.');
+        }
+      });
     sourceInput.value = typeof this.config?.floorplan === 'string'
       ? this.config.floorplan
       : this.config?.floorplan.source ?? '';
@@ -344,6 +423,8 @@ export class ThreeFloorplanCardEditor extends HTMLElement {
       const next = { ...this.config, floorplan: { source } };
       this.configuredSource = source;
       this.loadedSource = undefined;
+      this.loadedFloorplanValue = undefined;
+      this.diagnosticsLoadError = undefined;
       this.loadedPlacements = undefined;
       this.loadedObjects = undefined;
       this.availableFloors = [];
@@ -374,6 +455,8 @@ export class ThreeFloorplanCardEditor extends HTMLElement {
         throw new Error('Floorplan objects must be an array');
       }
       if (generation !== this.loadGeneration) return;
+      this.loadedFloorplanValue = value;
+      this.diagnosticsLoadError = undefined;
       const all = (floorplan.entityPlacements ?? []) as unknown[];
       const placements = all.filter(placement => !!placement && typeof placement === 'object'
         && typeof (placement as { id?: unknown }).id === 'string'
@@ -415,7 +498,11 @@ export class ThreeFloorplanCardEditor extends HTMLElement {
       this.populateOptionControls();
       this.renderPlacements(this.loadedPlacements, objects);
     } catch (error) {
-      if (generation === this.loadGeneration) this.showMessage(`Unable to load floorplan placements: ${String(error)}`, true);
+      if (generation === this.loadGeneration) {
+        this.diagnosticsLoadError = `Unable to load floorplan: ${String(error)}`;
+        this.showMessage(`Unable to load floorplan placements: ${String(error)}`, true);
+        this.renderDiagnostics();
+      }
     }
   }
 
@@ -543,6 +630,51 @@ export class ThreeFloorplanCardEditor extends HTMLElement {
     }
 
     this.renderObjectBindings(objects, container);
+    this.renderSharedPlacementBindings();
+    this.renderDiagnostics();
+  }
+
+  private renderDiagnostics(): void {
+    const summary = this.root.querySelector<HTMLSpanElement>('.diagnostics-summary');
+    const container = this.root.querySelector<HTMLDivElement>('.diagnostic-list');
+    if (!summary || !container) return;
+    container.replaceChildren();
+
+    let diagnostics: FloorplanDiagnostic[];
+    if (this.diagnosticsLoadError) {
+      diagnostics = [{ severity: 'error', category: 'Structure', message: this.diagnosticsLoadError }];
+    } else if (this.loadedFloorplanValue === undefined || !this.config) {
+      summary.textContent = 'Waiting for floorplan';
+      const message = document.createElement('p');
+      message.className = 'hint';
+      message.textContent = 'Diagnostics run automatically after the floorplan loads.';
+      container.append(message);
+      return;
+    } else {
+      diagnostics = diagnoseFloorplan(this.loadedFloorplanValue, this.config, this.sharedBindingsData);
+    }
+
+    const errors = diagnostics.filter(item => item.severity === 'error').length;
+    const warnings = diagnostics.filter(item => item.severity === 'warning').length;
+    const infos = diagnostics.filter(item => item.severity === 'info').length;
+    summary.textContent = diagnostics.length
+      ? `${errors} error${errors === 1 ? '' : 's'}, ${warnings} warning${warnings === 1 ? '' : 's'}${infos ? `, ${infos} info` : ''}`
+      : 'No issues found';
+    if (!diagnostics.length) {
+      const message = document.createElement('p');
+      message.className = 'hint';
+      message.textContent = 'No structural, reference, binding, geometry, or elevation issues were found.';
+      container.append(message);
+      return;
+    }
+
+    diagnostics.forEach(item => {
+      const message = document.createElement('p');
+      message.className = 'diagnostic';
+      message.dataset.severity = item.severity;
+      message.textContent = `${item.severity.toUpperCase()} · ${item.category}: ${item.message}`;
+      container.append(message);
+    });
   }
 
   private renderObjectBindings(objects: FloorplanObject[], container: HTMLDivElement): void {
@@ -697,6 +829,237 @@ export class ThreeFloorplanCardEditor extends HTMLElement {
     if (!status) return;
     status.textContent = message;
     status.classList.toggle('error', error);
+  }
+
+  private setSharedMessage(message: string, error = false): void {
+    const status = this.root.querySelector<HTMLParagraphElement>('.shared-message');
+    if (!status) return;
+    status.textContent = message;
+    status.classList.toggle('error', error);
+  }
+
+  private renderSharedPlacementBindings(): void {
+    const container = this.root.querySelector<HTMLDivElement>('.shared-placement-list');
+    if (!container) return;
+    container.replaceChildren();
+    if (!this.sharedBindingsData) {
+      const message = document.createElement('p');
+      message.className = 'hint';
+      message.textContent = 'Load the shared document to edit placement bindings.';
+      container.append(message);
+      return;
+    }
+    if (!this.loadedPlacements?.length) {
+      const message = document.createElement('p');
+      message.className = 'hint';
+      message.textContent = 'No supported entity placements were found in this floorplan.';
+      container.append(message);
+      return;
+    }
+
+    for (const group of placementGroups) {
+      const items = this.loadedPlacements.filter(placement => placement.type === group.type);
+      if (!items.length) continue;
+      const bindings = this.sharedBindingsData.bindings ?? {};
+      const assignedCount = items.filter(placement => bindings[placement.id]?.entity).length;
+      const section = document.createElement('details');
+      const summary = document.createElement('summary');
+      summary.textContent = `${group.label} (${assignedCount}/${items.length} assigned)`;
+      const content = document.createElement('div');
+      content.className = 'group-content';
+
+      for (const placement of items) {
+        const row = document.createElement('div');
+        row.className = 'placement';
+        const title = document.createElement('div');
+        title.className = 'placement-title';
+        const name = document.createElement('div');
+        name.className = 'name';
+        name.textContent = placement.id;
+        const detail = document.createElement('div');
+        detail.className = 'detail';
+        detail.textContent = 'areaId' in placement
+          ? placement.areaId ?? ''
+          : 'roomId' in placement
+            ? placement.roomId ?? ''
+            : placement.connectorId;
+        title.append(name, detail);
+
+        const picker = document.createElement('ha-entity-picker') as EntityPicker;
+        picker.hass = this._hass;
+        picker.label = 'Shared Home Assistant entity';
+        picker.includeDomains = domainsByPlacement[placement.type];
+        picker.value = bindings[placement.id]?.entity ?? '';
+        picker.addEventListener('value-changed', event => {
+          const entityId = (event as CustomEvent<{ value?: string }>).detail?.value ?? '';
+          this.updateSharedPlacementBinding(placement, entityId);
+        });
+        row.append(title, picker);
+        content.append(row);
+      }
+
+      section.append(summary, content);
+      container.append(section);
+    }
+  }
+
+  private updateSharedPlacementBinding(placement: EntityPlacement, entityId: string): void {
+    if (!this.sharedBindingsData) return;
+    const bindings = { ...this.sharedBindingsData.bindings };
+    if (!entityId) {
+      delete bindings[placement.id];
+    } else {
+      bindings[placement.id] = {
+        ...bindings[placement.id],
+        entity: entityId,
+        kind: placementKind(placement),
+      };
+    }
+    this.sharedBindingsData = { ...this.sharedBindingsData, bindings };
+    this.root.querySelector<HTMLTextAreaElement>('.shared-json')!.value =
+      JSON.stringify(this.sharedBindingsData, null, 2);
+    this.setSharedMessage(`Updated shared binding for "${placement.id}". Save to persist changes.`);
+    this.renderDiagnostics();
+  }
+
+  private syncSharedBindingsFromJson(): boolean {
+    const textarea = this.root.querySelector<HTMLTextAreaElement>('.shared-json')!;
+    let value: unknown;
+    try {
+      value = JSON.parse(textarea.value);
+    } catch (error) {
+      this.setSharedMessage(`Invalid JSON: ${String(error)}`, true);
+      return false;
+    }
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      this.setSharedMessage('Shared bindings must be a JSON object.', true);
+      return false;
+    }
+    const document = value as Record<string, unknown>;
+    const rawBindings = document.bindings;
+    if (rawBindings !== undefined && (!rawBindings || typeof rawBindings !== 'object' || Array.isArray(rawBindings))) {
+      this.setSharedMessage('The shared bindings "bindings" section must be a JSON object.', true);
+      return false;
+    }
+    if (rawBindings) {
+      for (const [id, binding] of Object.entries(rawBindings)) {
+        if (!binding || typeof binding !== 'object' || Array.isArray(binding)
+          || typeof (binding as Record<string, unknown>).entity !== 'string') {
+          this.setSharedMessage(`Shared binding "${id}" must contain an entity ID.`, true);
+          return false;
+        }
+      }
+    }
+    this.sharedBindingsData = value as GlobalBindingsFile;
+    this.renderSharedPlacementBindings();
+    this.renderDiagnostics();
+    return true;
+  }
+
+  private importCardPlacementBindings(): void {
+    if (this.sharedBindingsRevision === undefined) {
+      this.setSharedMessage('Load the latest shared bindings before importing card bindings.', true);
+      return;
+    }
+    if (!this.syncSharedBindingsFromJson()) return;
+    const cardBindings = this.config?.bindings ?? {};
+    const count = Object.keys(cardBindings).length;
+    if (!count) {
+      this.setSharedMessage('This card has no placement bindings to import.');
+      return;
+    }
+    this.sharedBindingsData = mergeCardPlacementBindings(this.sharedBindingsData ?? {}, cardBindings);
+    this.root.querySelector<HTMLTextAreaElement>('.shared-json')!.value =
+      JSON.stringify(this.sharedBindingsData, null, 2);
+    this.renderSharedPlacementBindings();
+    this.renderDiagnostics();
+    this.setSharedMessage(`Imported ${count} card-level placement binding${count === 1 ? '' : 's'}. Save to persist changes.`);
+  }
+
+  private formatSharedError(error: unknown): string {
+    if (error instanceof Error) return error.message;
+    if (error && typeof error === 'object') {
+      const details: string[] = [];
+      if ('code' in error && typeof error.code === 'string') details.push(error.code);
+      if ('message' in error && typeof error.message === 'string') details.push(error.message);
+      if (details.length) return details.join(': ');
+    }
+    return String(error);
+  }
+
+  private async loadSharedBindings(): Promise<void> {
+    if (!this._hass?.callWS) {
+      this.setSharedMessage('The Home Assistant WebSocket connection is unavailable.', true);
+      return;
+    }
+    this.setSharedMessage('Loading shared bindings…');
+    try {
+      const result = await this._hass.callWS<{ data: GlobalBindingsFile; revision: number }>({
+        type: 'ha_3d_floormap/bindings/get',
+      });
+      this.sharedBindingsRevision = result.revision;
+      this.sharedBindingsData = result.data;
+      this.root.querySelector<HTMLTextAreaElement>('.shared-json')!.value = JSON.stringify(result.data, null, 2);
+      this.renderSharedPlacementBindings();
+      this.renderDiagnostics();
+      this.setSharedMessage(`Loaded shared bindings (revision ${result.revision}).`);
+    } catch (error) {
+      this.setSharedMessage(`Unable to load shared bindings: ${this.formatSharedError(error)}`, true);
+    }
+  }
+
+  private async saveSharedBindings(): Promise<void> {
+    if (!this._hass?.callWS) {
+      this.setSharedMessage('The Home Assistant WebSocket connection is unavailable.', true);
+      return;
+    }
+    if (this.sharedBindingsRevision === undefined) {
+      this.setSharedMessage('Load the latest shared bindings before saving.', true);
+      return;
+    }
+    const textarea = this.root.querySelector<HTMLTextAreaElement>('.shared-json')!;
+    let data: unknown;
+    try {
+      data = JSON.parse(textarea.value);
+    } catch (error) {
+      this.setSharedMessage(`Invalid JSON: ${String(error)}`, true);
+      return;
+    }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      this.setSharedMessage('Shared bindings must be a JSON object.', true);
+      return;
+    }
+    this.setSharedMessage('Saving shared bindings…');
+    try {
+      const result = await this._hass.callWS<{ revision: number }>({
+        type: 'ha_3d_floormap/bindings/save',
+        data,
+        revision: this.sharedBindingsRevision,
+      });
+      this.sharedBindingsRevision = result.revision;
+      this.setSharedMessage(`Saved shared bindings (revision ${result.revision}).`);
+    } catch (error) {
+      this.setSharedMessage(`Unable to save shared bindings: ${this.formatSharedError(error)}`, true);
+    }
+  }
+
+  private downloadSharedBindings(): void {
+    const textarea = this.root.querySelector<HTMLTextAreaElement>('.shared-json')!;
+    try {
+      const data: unknown = JSON.parse(textarea.value);
+      if (!data || typeof data !== 'object' || Array.isArray(data)) {
+        throw new Error('Shared bindings must be a JSON object');
+      }
+      const url = URL.createObjectURL(new Blob([`${JSON.stringify(data, null, 2)}\n`], { type: 'application/json' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'three-floorplan-bindings.json';
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      this.setSharedMessage('Downloaded shared bindings JSON.');
+    } catch (error) {
+      this.setSharedMessage(`Unable to download shared bindings: ${String(error)}`, true);
+    }
   }
 
   private dispatchConfig(config: ThreeFloorplanCardConfig): void {

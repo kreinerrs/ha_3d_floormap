@@ -15,7 +15,18 @@
 
 ## Unreleased
 
+- Clicking a room now opens its entity and quick-action panel; lights toggle, covers open/close, and configurable room actions can call Home Assistant services.
+
+- Add automatic floorplan diagnostics to the card editor for structure, references, bindings, geometry, and unusual elevations.
+
 - Add `rooms` card option to show only selected rooms, and `bindings_file` to share bindings, alerts and room status between cards (card entries override).
+
+- Add an admin-only Home Assistant integration WebSocket API and editor for revisioned shared bindings storage; export JSON backups.
+- Add visual shared placement-binding controls and a merge-based import from card-level bindings.
+
+- Flatten equal selected-room elevations when rendering without site elements, removing raised room plinths while preserving differences between rooms.
+
+- Add Playwright browser smoke tests and HACS dashboard release asset validation to CI.
 
 - Stack floors above the highest wall or raised room of the floor below; double-click a floor button to spread the floors apart or restore the normal gap.
 
@@ -23,7 +34,7 @@
 
 ### TODO
 
-- Edit global bindings from Home Assistant: first a websocket command that reads/writes the bindings file (HA storage as source of truth, JSON exported for the card), then a custom integration with config/options flow and entity selectors filtered by placement type, optionally a click-to-assign panel.
+- Publish the companion Home Assistant integration as a separate HACS Integration repository.
 
 - Load floorplan schema 3.0, with per-floor toggle buttons stacked by floor elevation and an overlay listing ignored elements.
 - Raise rooms and areas by `elevation` (solid plinth below, larger wall top on shared walls, doors at the higher floor with the drop left below) and layer area surfaces to avoid overlapping planes.

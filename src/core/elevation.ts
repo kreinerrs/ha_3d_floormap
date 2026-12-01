@@ -16,6 +16,68 @@ export const elevationOf = (item: Pick<Room | FloorplanArea, 'elevation'>): numb
   Number.isFinite(item.elevation) ? Math.min(MAX_ELEVATION, Math.max(0, item.elevation!)) : 0;
 
 /**
+ * Returns a shared baseline when every supplied elevation is effectively equal.
+ * @param elevations Absolute elevations to compare.
+ * @param tolerance Maximum permitted difference between elevations.
+ * @returns The common elevation, or undefined for an empty or non-uniform list.
+ */
+export const commonElevation = (
+  elevations: readonly number[],
+  tolerance = 0.001,
+): number | undefined => {
+  if (!elevations.length || elevations.some(value => !Number.isFinite(value))) return undefined;
+  const baseline = elevations[0];
+  return elevations.every(value => Math.abs(value - baseline) <= tolerance) ? baseline : undefined;
+};
+
+/**
+ * Removes a uniform vertical offset while preserving differences between elevations.
+ * @param elevations Absolute elevations to normalize.
+ * @returns Normalized values and the removed offset, or unchanged values when they differ.
+ */
+export const normalizeUniformElevation = (
+  elevations: readonly number[],
+): { values: number[]; offset: number } => {
+  const offset = commonElevation(elevations) ?? 0;
+  return {
+    values: elevations.map(value => value - offset),
+    offset,
+  };
+};
+
+/**
+ * Removes a shared vertical level from selected rooms and their floors.
+ * @param rooms The rooms currently included in the floorplan.
+ * @param floors Their resolved floor levels.
+ * @returns Flattened room/floor elevations when all rooms share a level; otherwise the original levels.
+ */
+export const normalizeSelectedRoomLevels = (
+  rooms: Room[],
+  floors: readonly { id: string; elevation: number }[],
+): { rooms: Room[]; floorElevations: number[]; normalized: boolean } => {
+  const roomFloorIds = rooms.map(room =>
+    floors.find(floor => floor.id === room.floor)?.id ?? floors[0]?.id,
+  );
+  const elevations = rooms.map((room, index) =>
+    (floors.find(floor => floor.id === roomFloorIds[index])?.elevation ?? 0) + elevationOf(room),
+  );
+  if (commonElevation(elevations) === undefined) {
+    return {
+      rooms,
+      floorElevations: floors.map(floor => floor.elevation),
+      normalized: false,
+    };
+  }
+
+  const selectedFloorIds = new Set(roomFloorIds.filter((id): id is string => id !== undefined));
+  return {
+    rooms: rooms.map(room => ({ ...room, elevation: 0 })),
+    floorElevations: floors.map(floor => selectedFloorIds.has(floor.id) ? 0 : floor.elevation),
+    normalized: true,
+  };
+};
+
+/**
  * Wall height of one side of a room.
  * Order: wallHeights[side], wallHeight, height of the room's floor, fallback.
  * @param room The room owning the wall.

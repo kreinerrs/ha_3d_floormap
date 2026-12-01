@@ -6,7 +6,7 @@ import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeome
 import type { Binding, CameraView, CelestialConfig, Config, EntityState, StateProvider, EntityPlacement, EnvironmentMeasure, Floorplan, FloorplanArea, Opening, RoomStatusRule } from '../core/types';
 import type { EffectSpec } from '../core/effects';
 import { outlinePolygon, roomPolygon } from '../core/outline';
-import { elevationOf, junctionBaseElevation, junctionTop, openingLevels, roomTop, wallBaseElevation, wallTop } from '../core/elevation';
+import { elevationOf, junctionBaseElevation, junctionTop, normalizeSelectedRoomLevels, openingLevels, roomTop, wallBaseElevation, wallTop } from '../core/elevation';
 import { classifyWallSegment, floorplanBounds, junctionPoints, resolveOpenings, splitLine, wallLines, wallSegmentOpaqueFromCameraSide } from '../core/geometry';
 import { resolveObject, statusEntityOf, type DisplayDefaults } from '../core/objects';
 import { ObjectsLayer } from './objects-layer';
@@ -18,7 +18,7 @@ import { compassTickRotation, sunDirection, type SunPosition } from '../core/sun
 import { clipVerticalMeshAtHeight, cutawayHeightAtPercent } from '../core/cutaway';
 
 type InteractionHandler = (target: string, held: boolean) => void;
-type RoomSelectionHandler = (roomId: string, action: 'focus' | 'overview' | 'room-mode') => void;
+type RoomSelectionHandler = (roomId: string, action: 'inspect' | 'focus' | 'overview' | 'room-mode') => void;
 export type CameraCoordinates = { position: [number, number, number]; target: [number, number, number] };
 type PointerTarget = { id: string; room: boolean };
 type RoomLookPointer = { x: number; y: number };
@@ -74,6 +74,7 @@ type RendererAppearanceOptions = {
   cutawayWallHeightPercent?: number;
   cutawayWallTransparency?: number;
   floorGap?: number;
+  normalizeSelectedRoomElevation?: boolean;
 };
 
 export class Renderer {
@@ -697,6 +698,21 @@ export class Renderer {
       previousTop = elevation + top;
       return { id: floor.id, name: floor.name ?? `Floor ${index + 1}`, elevation, height };
     });
+    if (appearance.normalizeSelectedRoomElevation && !floorplan.areas?.length && !floorplan.ground) {
+      const normalized = normalizeSelectedRoomLevels(floorplan.rooms, this.floorInfo);
+      if (normalized.normalized) {
+        this.floorInfo = this.floorInfo.map((floor, index) => ({
+          ...floor,
+          elevation: normalized.floorElevations[index],
+        }));
+        floorplan = { ...floorplan, rooms: normalized.rooms };
+        this.levels = new Map([
+          ...floorplan.rooms.map(room => [room.id, elevationOf(room)] as const),
+          ...(floorplan.areas ?? []).map(area => [area.id, elevationOf(area)] as const),
+        ]);
+      }
+    }
+    this.currentRooms = new Map(floorplan.rooms.map(room => [room.id, room]));
     this.floorGapExpanded = false;
     this.floorInfo.forEach((info, index) => {
       const group = new THREE.Group();
@@ -2273,7 +2289,7 @@ export class Renderer {
           this.roomSelectionHandler?.(start.target.id, 'overview');
           this.lastRoomTap = undefined;
         } else {
-          this.roomSelectionHandler?.(start.target.id, 'focus');
+          this.roomSelectionHandler?.(start.target.id, 'inspect');
           this.lastRoomTap = { roomId: start.target.id, time: now };
         }
       }

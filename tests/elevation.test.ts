@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { elevationOf, junctionBaseElevation, junctionTop, openingLevels, resolveWallHeight, wallBaseElevation, wallTop } from '../src/core/elevation';
+import { commonElevation, elevationOf, junctionBaseElevation, junctionTop, normalizeSelectedRoomLevels, normalizeUniformElevation, openingLevels, resolveWallHeight, wallBaseElevation, wallTop } from '../src/core/elevation';
 import type { Opening, Room } from '../src/core/types';
 
 const room = (id: string, x: number, extra: Partial<Room> = {}): Room => ({
@@ -13,6 +13,46 @@ describe('elevation', () => {
     expect(elevationOf({ elevation: -1 })).toBe(0);
     expect(elevationOf({ elevation: 12 })).toBe(10);
     expect(elevationOf({ elevation: 0.5 })).toBe(0.5);
+  });
+
+  it('finds a common baseline only when selected room elevations match', () => {
+    expect(commonElevation([2.5, 2.5 + 0.0005])).toBe(2.5);
+    expect(commonElevation([2.5, 2.6])).toBeUndefined();
+    expect(commonElevation([])).toBeUndefined();
+    expect(normalizeUniformElevation([2.5, 2.5])).toEqual({ values: [0, 0], offset: 2.5 });
+    expect(normalizeUniformElevation([0, 2.5])).toEqual({ values: [0, 2.5], offset: 0 });
+  });
+
+  it('flattens equal selected room levels without retaining a raised floor plinth', () => {
+    const rooms = [
+      room('ground-room', 0, { floor: 'ground', elevation: 2.5 }),
+      room('upper-room', 4, { floor: 'upper' }),
+    ];
+    const floors = [
+      { id: 'ground', elevation: 0 },
+      { id: 'upper', elevation: 2.5 },
+      { id: 'unselected', elevation: 5 },
+    ];
+
+    expect(normalizeSelectedRoomLevels(rooms, floors)).toEqual({
+      rooms: rooms.map(item => ({ ...item, elevation: 0 })),
+      floorElevations: [0, 0, 5],
+      normalized: true,
+    });
+  });
+
+  it('keeps room elevations when selected rooms are at different levels', () => {
+    const rooms = [
+      room('ground-room', 0, { floor: 'ground' }),
+      room('upper-room', 4, { floor: 'upper' }),
+    ];
+    const floors = [{ id: 'ground', elevation: 0 }, { id: 'upper', elevation: 2.5 }];
+
+    expect(normalizeSelectedRoomLevels(rooms, floors)).toEqual({
+      rooms,
+      floorElevations: [0, 2.5],
+      normalized: false,
+    });
   });
 
   it('resolves wall height in the documented order', () => {

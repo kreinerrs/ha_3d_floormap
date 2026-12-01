@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseCardConfig, resolveCelestialConfig, updateObjectActions, updateObjectBinding, updatePlacementBinding } from '../src/card/card-config';
+import { mergeCardPlacementBindings, parseCardConfig, resolveCelestialConfig, updateObjectActions, updateObjectBinding, updatePlacementBinding } from '../src/card/card-config';
 
 describe('Home Assistant card configuration', () => {
   it('reads object display defaults and rejects unknown modes', () => {
@@ -56,6 +56,31 @@ describe('Home Assistant card configuration', () => {
         },
       },
     })).toThrow('object_bindings.dishwasher.actions[0].service must use domain.service format');
+  });
+
+  it('parses per-room Home Assistant quick actions', () => {
+    const config = parseCardConfig({
+      type: 'custom:three-floorplan-card',
+      floorplan: '/home.json',
+      room_actions: {
+        kitchen: [{
+          label: 'Good night',
+          service: 'script.turn_on',
+          entity: 'script.good_night',
+        }],
+      },
+    });
+
+    expect(config.roomActions).toEqual({
+      kitchen: [{ label: 'Good night', service: 'script.turn_on', entity: 'script.good_night' }],
+    });
+    expect(() => parseCardConfig({
+      type: 'custom:three-floorplan-card',
+      floorplan: '/home.json',
+      room_actions: {
+        kitchen: [{ label: 'Invalid', service: 'not a service', entity: 'script.good_night' }],
+      },
+    })).toThrow('room_actions.kitchen[0].service must use domain.service format');
   });
 
   it('normalises a light binding and uses safe light actions by default', () => {
@@ -171,6 +196,7 @@ describe('Home Assistant card configuration', () => {
     expect(defaults.defaultView).toBe('overview');
     expect(defaults.initialWallMode).toBe('off');
     expect(defaults.debug).toBe(false);
+    expect(defaults.bindingsStore).toBe(false);
     expect(defaults.cutawayWallHeightPercent).toBe(100);
     expect(defaults.cutawayWallTransparency).toBe(70);
     expect(defaults.sensorDisplay).toBe('coverage');
@@ -193,6 +219,40 @@ describe('Home Assistant card configuration', () => {
     expect(() => config({ appearance: { wall_display: 'partial' } }))
       .toThrow('appearance.wall_display must be full, percentage, or none');
     expect(() => config({ sensors: { display: 'cones' } })).toThrow('sensors.display must be coverage or icons');
+  });
+
+  it('accepts Home Assistant shared storage instead of a static bindings file', () => {
+    const config = (options: Record<string, unknown>) => parseCardConfig({
+      type: 'custom:three-floorplan-card',
+      floorplan: '/local/home.json',
+      ...options,
+    });
+
+    expect(config({ bindings_store: true }).bindingsStore).toBe(true);
+    expect(() => config({ bindings_store: 'yes' })).toThrow('bindings_store must be true or false');
+    expect(() => config({ bindings_store: true, bindings_file: '/local/bindings.json' }))
+      .toThrow('bindings_store and bindings_file cannot both be configured');
+  });
+
+  it('imports card placement bindings into shared data without replacing unrelated entries', () => {
+    const shared = {
+      bindings: {
+        kitchen: { entity: 'light.old_kitchen', kind: 'light' as const },
+        hall: { entity: 'light.hall', kind: 'light' as const },
+      },
+      object_bindings: { dishwasher: { entity: 'sensor.dishwasher' } },
+      alerts: [],
+    };
+
+    expect(mergeCardPlacementBindings(shared, {
+      kitchen: { entity: 'light.kitchen', kind: 'light' },
+    })).toEqual({
+      ...shared,
+      bindings: {
+        kitchen: { entity: 'light.kitchen', kind: 'light' },
+        hall: { entity: 'light.hall', kind: 'light' },
+      },
+    });
   });
 
   it('parses discrete and numeric room status rules', () => {
